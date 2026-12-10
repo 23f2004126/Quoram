@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quorum</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif&display=swap">
+<style>
+  :root{
+    --paper:#F7F5F0; --card:#FFFFFF; --soft:#FDFCFA;
+    --ink:#1A1916; --ink2:#2C2A26; --mute:#6B6760; --dim:#9A958C;
+    --line:#E3DFD6; --line2:#EFEBE2;
+    --clay:#C25B37; --clay-d:#9D4428;
+    --green:#4A7A51; --green-bg:#F1F6F1; --green-ln:#CBDCCC;
+    --amber:#8A5A14; --amber-bg:#FBF4E6; --amber-ln:#E6D4AE;
+    --rust:#A8503C;
+    --serif:'Instrument Serif',Georgia,serif;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{height:100%;margin:0}
+  body{background:var(--paper);color:var(--ink);
+    font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:2px solid var(--clay);outline-offset:2px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  #shell{display:flex;flex-direction:column;height:100%;max-width:1440px;margin:0 auto;background:var(--paper)}
+
+  /* demo bar */
+  #demobar{display:none;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 20px;
+    background:#2C2A26;color:#EDE9E1;font-size:12.5px}
+  #demobar.on{display:flex}
+  #demobar .lbl{font-size:10.5px;letter-spacing:.14em;color:#A8A299;font-weight:600}
+  .who-btn{border:1px solid #45413B;background:transparent;color:#D6D1C8;border-radius:999px;
+    padding:5px 11px;font-size:12px;display:inline-flex;align-items:center;gap:7px}
+  .who-btn[aria-pressed="true"]{background:#F7F5F0;color:#1A1916;border-color:#F7F5F0;font-weight:600}
+  .who-btn .tier{font-size:10px;opacity:.75}
+  #demobar .demo-note{margin-left:auto;color:#A8A299;font-size:11.5px}
+
+  header{display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+    padding:16px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+  .mark{font-size:11px;font-weight:600;letter-spacing:.18em;color:var(--mute)}
+  .vr{width:1px;height:22px;background:var(--line)}
+  h1#topic{margin:0;font-family:var(--serif);font-size:25px;font-weight:400;line-height:1.14;
+    flex:1 1 220px;min-width:0}
+  .peers{display:flex}
+  .av{width:30px;height:30px;border-radius:50%;background:#F2EDE4;border:2px solid var(--card);
+    display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+  .av+.av{margin-left:-8px}
+  .av.busy{border-color:var(--clay)}
+  .pill{font-size:12px;font-weight:500;padding:6px 11px;border-radius:999px;white-space:nowrap;
+    border:1px solid var(--line);color:var(--mute);background:var(--soft)}
+  .pill.ok{color:var(--green);border-color:var(--green-ln);background:var(--green-bg)}
+  .pill.warn{color:var(--amber);border-color:var(--amber-ln);background:var(--amber-bg)}
+  .pill.bad{color:var(--rust);border-color:#E8CFC8;background:#FBF0ED}
+
+  main{display:flex;flex:1 1 auto;min-height:0;flex-wrap:wrap;align-items:stretch}
+  .thread{flex:999 1 540px;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+  aside{flex:1 1 340px;min-width:300px;display:flex;flex-direction:column;min-height:0;background:var(--paper)}
+  @media(max-width:880px){
+    .thread{border-right:0;border-bottom:1px solid var(--line)}
+    aside{max-height:46vh}
+  }
+
+  #banners{padding:0 24px}
+  .banner{margin-top:14px;border-radius:10px;padding:12px 15px;font-size:13.5px;line-height:1.6;
+    display:flex;gap:11px;align-items:flex-start;
+    background:var(--amber-bg);border:1px solid var(--amber-ln);color:#6B4F18}
+  .banner.err{background:#FBF0ED;border-color:#E8CFC8;color:#7E382A}
+  .banner .ico{width:18px;height:18px;flex:none;border-radius:50%;border:1.5px solid currentColor;
+    display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;margin-top:1px}
+
+  .scroll{flex:1 1 auto;overflow-y:auto;padding:24px 24px 8px;display:flex;flex-direction:column;gap:22px}
+  .scroll::-webkit-scrollbar{width:9px}
+  .scroll::-webkit-scrollbar-thumb{background:#E0DBD0;border-radius:9px}
+
+  .sysline{display:flex;align-items:center;gap:11px;color:var(--dim);font-size:11px;letter-spacing:.1em}
+  .sysline::before,.sysline::after{content:"";flex:1;height:1px;background:var(--line)}
+
+  .msg{display:flex;gap:13px}
+  .msg .who{width:32px;height:32px;flex:none;border-radius:50%;background:#F2EDE4;
+    display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+  .msg.ai .who{background:var(--ink2);color:var(--paper);font-size:12px}
+  .msg .body{min-width:0;flex:1 1 auto}
+  .msg .meta{display:flex;align-items:baseline;gap:9px;margin-bottom:3px;flex-wrap:wrap}
+  .msg .nm{font-size:13px;font-weight:600}
+  .msg .tm{font-size:11px;color:var(--dim)}
+  .msg .tag{font-size:10.5px;letter-spacing:.05em;color:#8A857C;border:1px solid var(--line);
+    padding:2px 7px;border-radius:4px}
+  .msg .text{margin:0;font-size:14.5px;line-height:1.6;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+  .msg.ai .text{background:var(--card);border:1px solid var(--line);border-left:2px solid var(--clay);
+    border-radius:10px;padding:15px 17px}
+  .cursor{display:inline-block;width:7px;height:16px;background:var(--clay);vertical-align:-3px;
+    margin-left:2px;animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .mention{color:var(--clay);font-weight:500}
+
+  .composer{border-top:1px solid var(--line);padding:14px 24px 18px;background:var(--card)}
+  #nudge{display:none;font-size:12.5px;color:var(--amber);margin-bottom:9px}
+  .box{display:flex;align-items:flex-end;gap:9px;background:var(--soft);border:1px solid #DDD8CE;
+    border-radius:12px;padding:10px 10px 10px 15px}
+  .box:focus-within{border-color:#C9C3B6}
+  .box textarea{flex:1 1 auto;min-width:0;border:0;background:transparent;resize:none;
+    font-size:14.5px;line-height:1.5;padding:5px 0;max-height:150px;min-height:26px}
+  .box textarea::placeholder{color:var(--dim)}
+  .btn{border:1px solid #DDD8CE;background:var(--card);color:#4A463F;font-size:13px;font-weight:500;
+    padding:9px 14px;border-radius:8px;white-space:nowrap}
+  .btn:hover:not(:disabled){border-color:#C9C3B6}
+  .btn:disabled{background:#F4F1EA;color:#A9A49A;border-style:dashed;cursor:not-allowed}
+  .btn.primary{background:var(--clay);border-color:var(--clay);color:#fff;font-weight:600;padding:9px 18px}
+  .btn.primary:hover:not(:disabled){background:var(--clay-d);border-color:var(--clay-d)}
+  .btn.stop{background:#FBF0ED;border-color:#E8CFC8;color:#7E382A}
+  .hint{margin:9px 0 0;font-size:11.5px;color:var(--dim)}
+
+  /* panel */
+  .tabs{display:flex;gap:2px;padding:14px 20px 0;border-bottom:1px solid var(--line);background:var(--paper)}
+  .tab{border:0;background:transparent;color:var(--mute);font-size:12.5px;font-weight:500;
+    padding:9px 13px;border-radius:8px 8px 0 0;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--clay);font-weight:600}
+  .panelbody{flex:1 1 auto;overflow-y:auto;padding:22px 20px 26px;display:flex;flex-direction:column;gap:24px}
+  .panelbody::-webkit-scrollbar{width:9px}
+  .panelbody::-webkit-scrollbar-thumb{background:#E0DBD0;border-radius:9px}
+  h2.sec{margin:0 0 11px;font-size:11px;font-weight:600;letter-spacing:.12em;color:var(--mute)}
+  .stance{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 14px;margin-bottom:9px}
+  .stance .top{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap}
+  .stance .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .stance .nm{font-size:12.5px;font-weight:600}
+  .stance .st{margin:0 0 7px;font-size:14px;line-height:1.45;color:var(--ink2)}
+  .stance ul{margin:0;padding-left:16px;font-size:12.5px;line-height:1.55;color:var(--mute)}
+  ul.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+  ul.rows li{font-size:13px;line-height:1.5;color:var(--ink2);padding-left:19px;position:relative}
+  ul.rows li .mk{position:absolute;left:0;font-weight:600}
+  .none{margin:0;font-size:13px;color:var(--dim);font-style:italic}
+
+  .field{display:flex;flex-direction:column;gap:7px}
+  .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+  .seg button{flex:1 1 0;border:0;background:transparent;color:var(--mute);font-size:12.5px;
+    padding:8px 6px;border-radius:6px;font-weight:500}
+  .seg button[aria-pressed="true"]{background:var(--ink2);color:var(--paper);font-weight:600}
+  .meta-rows{display:flex;flex-direction:column;gap:9px;font-size:12.5px}
+  .mrow{display:flex;gap:12px;align-items:baseline}
+  .mrow .k{color:var(--mute);flex:1 1 auto}
+  .mrow .v{color:var(--ink2);font-weight:500;text-align:right}
+  .note{width:100%;min-height:84px;border:1px solid var(--line);border-radius:9px;background:var(--card);
+    padding:11px 12px;font-size:13.5px;line-height:1.5;resize:vertical}
+  .cap{margin:0;font-size:11.5px;line-height:1.6;color:var(--dim)}
+  .caps{display:flex;flex-wrap:wrap;gap:6px}
+  .cap-chip{font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);
+    background:var(--card);color:var(--mute)}
+  .cap-chip.on{color:var(--green);border-color:var(--green-ln);background:var(--green-bg)}
+  .cap-chip.off{color:var(--dim)}
+
+  .topicwrap{display:flex;align-items:center;gap:9px;flex:1 1 220px;min-width:0}
+  .icobtn{border:1px solid transparent;background:transparent;color:var(--dim);border-radius:7px;
+    padding:5px 7px;font-size:12px;line-height:1}
+  .icobtn:hover{border-color:var(--line);color:var(--mute);background:var(--soft)}
+  #topicInput{flex:1 1 auto;min-width:0;font-family:var(--serif);font-size:25px;border:0;
+    border-bottom:2px solid var(--clay);background:transparent;padding:2px 0}
+  .memo-wrap{border-top:1px solid var(--line);padding-top:18px;display:flex;flex-direction:column;gap:9px}
+  .memo-btn{border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:13px;
+    font-weight:500;padding:10px 14px;border-radius:9px;text-align:left}
+  .memo-btn:hover:not(:disabled){border-color:#C9C3B6}
+  .memo-btn:disabled{color:var(--dim);cursor:not-allowed}
+  .memo-btn.go{background:var(--ink2);color:var(--paper);border-color:var(--ink2);font-weight:600}
+  /* side-by-side view */
+  main.split{display:grid;grid-template-columns:1fr 1fr;gap:0}
+  main.split .thread,main.split aside{display:none}
+  .pane{display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--line)}
+  .pane:last-child{border-right:0;background:#F4F1EA}
+  .pane-head{display:flex;align-items:center;gap:10px;padding:13px 18px;background:var(--card);
+    border-bottom:1px solid var(--line)}
+  .pane:last-child .pane-head{background:#EFEBE2}
+  .pane-head .av{border-color:transparent}
+  .pane-head .pn{font-size:13.5px;font-weight:600;flex:1 1 auto;min-width:0}
+  .pane-head .you{font-size:10.5px;letter-spacing:.08em;color:var(--dim);border:1px solid var(--line);
+    padding:2px 7px;border-radius:4px}
+  .pane-body{flex:1 1 auto;overflow-y:auto;padding:18px 18px 10px;display:flex;flex-direction:column;gap:18px}
+  .pane-body::-webkit-scrollbar{width:8px}
+  .pane-body::-webkit-scrollbar-thumb{background:#E0DBD0;border-radius:8px}
+  .pane-body .msg .text{font-size:13.5px}
+  .pane-body .msg.ai .text{padding:13px 14px}
+  .pane-foot{border-top:1px solid var(--line);padding:12px 18px 14px;background:var(--card)}
+  .pane:last-child .pane-foot{background:#EFEBE2}
+  .pane-foot ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+  .pane-foot li{font-size:11.5px;line-height:1.45;color:var(--mute);padding-left:16px;position:relative}
+  .pane-foot li .m{position:absolute;left:0;font-weight:700}
+  .pane-note{margin:0 0 9px;font-size:12px;color:var(--amber);background:var(--amber-bg);
+    border:1px solid var(--amber-ln);border-radius:7px;padding:7px 10px}
+  select.mirror{border:1px solid #45413B;background:#2C2A26;color:#D6D1C8;border-radius:999px;
+    padding:5px 9px;font-size:12px}
+  @media(max-width:900px){main.split{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+    .pane{border-right:0;border-bottom:1px solid var(--line)}}
+
+  .center{margin:auto;text-align:center;display:flex;flex-direction:column;gap:11px;align-items:center;padding:40px 10px}
+  .startform{display:flex;gap:8px;width:100%;max-width:440px;margin-top:4px}
+  .startform input{flex:1 1 auto;min-width:0;border:1px solid #DDD8CE;border-radius:9px;
+    background:var(--card);padding:11px 13px;font-size:14px}
+  .center h2{margin:0;font-family:var(--serif);font-size:24px;font-weight:400}
+  .center p{margin:0;max-width:42ch;color:var(--mute);font-size:13.5px;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="shell">
+
+  <div id="demobar">
+    <span class="lbl">DEMO</span>
+    <div id="whoBtns" style="display:flex;gap:7px;flex-wrap:wrap"></div>
+    <span class="demo-note">Simulated people. Questions still run on your own Claude.</span>
+    <button class="who-btn" id="splitBtn" aria-pressed="false">Side by side</button>
+    <label class="sr" for="mirrorSel">Whose screen to show on the right</label>
+    <select class="mirror" id="mirrorSel" hidden></select>
+    <button class="who-btn" id="exitDemo">Leave demo</button>
+  </div>
+
+  <header>
+    <span class="mark">QUORUM</span>
+    <span class="vr"></span>
+    <div class="topicwrap">
+      <h1 id="topic">Untitled room</h1>
+      <button class="icobtn" id="editTopic" aria-label="Rename what this room is deciding">Rename</button>
+      <label class="sr" for="topicInput">What is this room deciding?</label>
+      <input id="topicInput" hidden placeholder="What are you deciding?">
+    </div>
+    <div class="peers" id="peers" aria-label="People here"></div>
+    <span id="presenceNote" style="font-size:12px;color:var(--mute)"></span>
+    <span class="pill" id="quota">checking</span>
+    <button class="btn" id="demoBtn">Demo</button>
+  </header>
+
+  <main>
+    <section class="thread">
+      <div id="banners"></div>
+      <div class="scroll" id="scroll">
+        <div class="center" id="boot">
+          <h2>Opening the room</h2>
+          <p>Connecting shared history and presence.</p>
+        </div>
+      </div>
+      <div class="composer">
+        <div id="nudge" role="status"></div>
+        <div class="box">
+          <label class="sr" for="input">Message the room. Start with @claude to ask Claude.</label>
+          <textarea id="input" rows="1" placeholder="Message the room…   @claude to ask"></textarea>
+          <button class="btn stop" id="stop" hidden>Stop mine</button>
+          <button class="btn" id="askBtn">@claude</button>
+          <button class="btn primary" id="send">Send</button>
+        </div>
+        <p class="hint" id="hint">Enter sends · Shift+Enter for a new line</p>
+      </div>
+    </section>
+
+    <aside>
+      <div class="tabs" role="tablist">
+        <button class="tab" id="tabStand" role="tab" aria-selected="true" aria-controls="paneStand">Where we stand</button>
+        <button class="tab" id="tabSees" role="tab" aria-selected="false" aria-controls="paneSees">What Claude sees</button>
+      </div>
+
+      <div class="panelbody" id="paneStand" role="tabpanel" aria-labelledby="tabStand">
+        <div>
+          <h2 class="sec">POSITIONS</h2>
+          <div id="positions"><p class="none">Nothing staked out yet.</p></div>
+        </div>
+        <div><h2 class="sec">AGREED</h2><ul class="rows" id="agreed"></ul></div>
+        <div><h2 class="sec">REAL DISAGREEMENT</h2><ul class="rows" id="clash"></ul></div>
+        <div><h2 class="sec">UNANSWERED</h2><ul class="rows" id="open"></ul></div>
+        <div class="memo-wrap">
+          <button class="memo-btn go" id="memoBtn">Write the decision memo</button>
+          <button class="memo-btn" id="memoDl" hidden>Download it as Markdown</button>
+          <p class="cap" id="memoCap">Turns where the room landed into something Rahul can read tonight. Runs on your Claude.</p>
+        </div>
+      </div>
+
+      <div class="panelbody" id="paneSees" role="tabpanel" aria-labelledby="tabSees" hidden>
+        <div class="field">
+          <h2 class="sec" style="margin:0">DEPTH</h2>
+          <div class="seg" id="tierSeg" role="group" aria-label="How hard Claude should think">
+            <button type="button" data-tier="quick" aria-pressed="false">Quick</button>
+            <button type="button" data-tier="default" aria-pressed="true">Standard</button>
+            <button type="button" data-tier="complex" aria-pressed="false">Deep</button>
+          </div>
+          <p class="cap">Your choice, for your own questions. Housekeeping always runs on Quick to keep it near-free.</p>
+        </div>
+
+        <div>
+          <h2 class="sec">LAST ANSWER</h2>
+          <div class="meta-rows" id="lastRun">
+            <div class="mrow"><span class="k">Nothing asked yet</span></div>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="sec">CONTEXT SENT WITH YOUR NEXT QUESTION</h2>
+          <div class="meta-rows" id="ctxRows"></div>
+          <p class="cap" style="margin-top:10px">The transcript is never sent whole. A long room costs about what a short one does.</p>
+        </div>
+
+        <div class="field">
+          <h2 class="sec" style="margin:0">YOUR NOTE TO CLAUDE</h2>
+          <label class="sr" for="note">A private note sent with your own questions</label>
+          <textarea class="note" id="note" placeholder="How you want Claude to treat your questions in this room."></textarea>
+          <p class="cap">Private to you, and stored where even the room's owner cannot read it. It rides along with your questions only.</p>
+        </div>
+
+        <div>
+          <h2 class="sec">THIS VIEW</h2>
+          <div class="caps" id="capChips"></div>
+          <p class="cap" style="margin-top:10px">Quorum cannot see which Claude plan you are on. It learns you are out of room only when a question is turned down.</p>
+        </div>
+      </div>
+    </aside>
+    <section class="pane" id="paneA" hidden aria-label="One person's screen"></section>
+    <section class="pane" id="paneB" hidden aria-label="Another person's screen"></section>
+  </main>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ===========================================================
+   Quorum
+   A shared room where a group works through a decision and
+   Claude facilitates rather than just answering.
+
+   Three things worth knowing about the code:
+   - Context is FLAT. Claude gets an argument map + a rolling
+     summary + the last few turns, never the transcript.
+   - Fairness is a db write rule, not UI politeness: each
+     person can only write their own message document.
+   - Demo mode simulates identities so one person can test and
+     present the whole thing. It still calls the real Claude.
+   =========================================================== */
+
+var RECENT=10, ROLL_AT=26, ROLL_SIZE=12, SOFT_STREAK=3;
+var PALETTE=["#9B4A7A","#2F6B8F","#6E5A12","#3F7A5E","#8A4A2E","#4A5E8F","#7A3F5E","#2F7A6B"];
+
+var DEMO_PEOPLE=[
+  {uid:"d-aanchal",name:"Aanchal",full:"Aanchal Routela",tier:"Pro",quota:"ok"},
+  {uid:"d-dev",     name:"Dev",    full:"Dev Sharma",    tier:"Max",quota:"ok"},
+  {uid:"d-meera",   name:"Meera",  full:"Meera Kapoor",  tier:"Pro",quota:"spent"},
+  {uid:"d-nikhil",  name:"Nikhil", full:"Nikhil Rao",    tier:"Free",quota:"denied"}
+];
+var DEMO_TOPIC="Ship Thursday, or hold for the payments fix";
+var T0=Date.now()-3600000;
+var DEMO_MSGS={
+  "d-meera":[{t:"Holding to next week costs us the December window. That is most of the quarter's signups and we do not get it back in January.",ts:T0+60000,kind:"human"}],
+  "d-dev":[{t:"The payments bug showed up three times in staging this week. Staging has eleven people on it. I do not know what that number looks like at real volume, and neither does anyone here.",ts:T0+180000,kind:"human"}],
+  "d-nikhil":[{t:"Worth saying the December window is a marketing date, not a contract. We have moved it before.",ts:T0+300000,kind:"human"}],
+  "d-aanchal":[{t:"@claude we have been round this twice. What are we actually disagreeing about?",ts:T0+420000,kind:"human"},
+    {t:"You agree on more than it sounds. Both of you accept the bug is real, and nobody has argued the December window does not matter.\n\nThe disagreement is narrower than the thread suggests: Meera is reading three failures as noise, Dev is reading them as a sample. That is a question about rate, not about judgement, and rate is measurable.\n\nNobody in this room has said what the three failures were out of. Until someone checks, you are both arguing from the same three numbers.",ts:T0+430000,kind:"claude"}]
+};
+var DEMO_STATE={
+  topic:DEMO_TOPIC,
+  positions:[
+    {uid:"d-meera",stance:"Ship Thursday as planned",because:["December drives most of Q4 signups","Three failures in a week is not a pattern"]},
+    {uid:"d-dev",stance:"Hold until the payments fix lands",because:["Staging has eleven users, production has far more","Blast radius is unknown"]}
+  ],
+  agreed:["The payments bug is real and reproducible","The December window materially affects signups"],
+  disagreed:["Whether three staging failures indicate a rate that scales"],
+  open:["What the three failures occurred out of","Whether the fix can land before Thursday"],
+  version:3,updatedAt:T0+430000
+};
+
+var S={
+  split:false,mirrorIdx:2,
+  uid:null,caps:{db:0,room:0,sample:0,user:0},
+  db:null,room:null,user:null,sample:null,downloads:null,
+  mine:[],docs:{},shared:{state:null,summary:null,meta:null},memo:"",
+  names:{},peers:[],colors:{},
+  quota:"ok",live:null,abort:null,asking:false,
+  streak:{uid:null,n:0},tier:"default",lastRun:null,note:"",
+  demo:false,demoIdx:0,tab:"stand"
+};
+
+/* ---------- helpers ---------- */
+function $(id){return document.getElementById(id);}
+function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n;}
+function clear(n){while(n.firstChild)n.removeChild(n.firstChild);}
+function arr(v){return Object.prototype.toString.call(v)==="[object Array]"?v:[];}
+function str(v,m){return typeof v==="string"?v.slice(0,m||400):"";}
+function colorFor(u){
+  if(!S.colors[u]){var h=0,s=String(u);for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;
+    S.colors[u]=PALETTE[h%PALETTE.length];}
+  return S.colors[u];
+}
+function nameFor(u){
+  if(u==="claude")return "Claude";
+  if(S.demo){for(var i=0;i<DEMO_PEOPLE.length;i++)if(DEMO_PEOPLE[i].uid===u)return DEMO_PEOPLE[i].name;}
+  return S.names[u]||(u===S.uid?"You":"Someone");
+}
+function initials(n){var p=String(n||"?").trim().split(/\s+/);
+  return ((p[0]||"?")[0]+(p.length>1?p[p.length-1][0]:"")).toUpperCase();}
+function fullFor(u){
+  if(S.demo){for(var i=0;i<DEMO_PEOPLE.length;i++)if(DEMO_PEOPLE[i].uid===u)return DEMO_PEOPLE[i].full;}
+  return nameFor(u);
+}
+function clock(ts){try{return new Date(ts).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});}catch(e){return "";}}
+
+function transcript(){
+  var out=[];
+  for(var u in S.docs){var l=arr(S.docs[u]);
+    for(var i=0;i<l.length;i++){var m=l[i];
+      if(m&&typeof m.t==="string")out.push({uid:u,t:m.t,ts:+m.ts||0,kind:m.kind==="claude"?"claude":"human"});}}
+  out.sort(function(a,b){return a.ts-b.ts;});
+  return out;
+}
+function coverTs(){return S.shared.summary&&+S.shared.summary.coversUpTo||0;}
+function liveTurns(){var a=transcript(),c=coverTs(),o=[];for(var i=0;i<a.length;i++)if(a[i].ts>c)o.push(a[i]);return o;}
+
+/* ---------- render: thread ---------- */
+/* one person's screen, rendered into any container */
+function fillThread(box){
+  clear(box);
+  var all=transcript(),shown=liveTurns();
+  if(all.length>shown.length)
+    box.appendChild(el("div","sysline",(all.length-shown.length)+" EARLIER TURNS FOLDED IN"));
+  for(var i=0;i<shown.length;i++)box.appendChild(msgNode(shown[i]));
+  if(S.live){
+    var n=msgNode({uid:"claude",t:S.live.text||"",ts:Date.now(),kind:"claude",via:S.live.uid});
+    n.querySelector(".text").appendChild(el("span","cursor"));
+    box.appendChild(n);
+  }
+  box.scrollTop=box.scrollHeight;
+}
+function footLine(ok,text){
+  var li=el("li"),m=el("span","m",ok?"✓":"✕");
+  m.style.color=ok?"var(--green)":"var(--rust)";
+  li.appendChild(m);li.appendChild(document.createTextNode(text));return li;
+}
+function buildPane(host,p,isYou){
+  clear(host);
+  var head=el("div","pane-head");
+  var av=el("div","av",initials(p.full));av.style.color=colorFor(p.uid);head.appendChild(av);
+  head.appendChild(el("span","pn",p.name));
+  if(isYou)head.appendChild(el("span","you","YOU"));
+  head.appendChild(el("span","pill "+(p.quota==="ok"?"ok":p.quota==="spent"?"warn":"bad"),
+    p.quota==="ok"?"Claude ready":p.quota==="spent"?"Out until 15:40":"No Claude here"));
+  host.appendChild(head);
+
+  var body=el("div","pane-body");fillThread(body);host.appendChild(body);
+
+  var foot=el("div","pane-foot");
+  if(p.quota==="spent")foot.appendChild(el("p","pane-note","Out of Claude. Still reading, still talking to the room."));
+  if(p.quota==="denied")foot.appendChild(el("p","pane-note","No Claude on this plan. Still reading, still talking to the room."));
+  var ul=el("ul");
+  ul.appendChild(footLine(p.quota==="ok","Can ask Claude"));
+  if(S.live)ul.appendChild(footLine(S.live.uid===p.uid,
+    S.live.uid===p.uid?"Can stop this request":"Cannot stop "+nameFor(S.live.uid)+"’s request"));
+  ul.appendChild(footLine(false,"Cannot edit or delete anyone else’s message"));
+  foot.appendChild(ul);host.appendChild(foot);
+}
+function renderSplit(){
+  if(S.mirrorIdx===S.demoIdx)S.mirrorIdx=(S.demoIdx+1)%DEMO_PEOPLE.length;
+  buildPane($("paneA"),DEMO_PEOPLE[S.demoIdx],true);
+  buildPane($("paneB"),DEMO_PEOPLE[S.mirrorIdx],false);
+}
+
+function renderThread(){
+  if(S.split&&S.demo){renderSplit();return;}
+  var sc=$("scroll");
+  var bottom=sc.scrollHeight-sc.scrollTop-sc.clientHeight<90;
+  clear(sc);
+  var all=transcript(),shown=liveTurns();
+
+  if(all.length>shown.length)
+    sc.appendChild(el("div","sysline",(all.length-shown.length)+" EARLIER TURNS FOLDED INTO THE SUMMARY"));
+
+  if(!shown.length&&!S.live){
+    var c=el("div","center");
+    if(roomTopic()){
+      c.appendChild(el("h2","","Nobody has said anything yet"));
+      c.appendChild(el("p","","Share the link with the people in this decision. Say where you stand, then @claude when the room wants a read on it."));
+    } else {
+      c.appendChild(el("h2","","What are you deciding?"));
+      c.appendChild(el("p","","Name it once and everyone who joins sees the same question at the top."));
+      var f=el("div","startform");
+      var inp=document.createElement("input");
+      inp.id="startTopic";inp.placeholder="Ship Thursday, or hold for the payments fix";
+      inp.setAttribute("aria-label","What is this room deciding?");
+      var go=el("button","btn primary","Set it");
+      go.type="button";
+      go.addEventListener("click",function(){ setTopic(inp.value); });
+      inp.addEventListener("keydown",function(e){ if(e.key==="Enter"){e.preventDefault();setTopic(inp.value);} });
+      f.appendChild(inp);f.appendChild(go);
+      c.appendChild(f);
+    }
+    sc.appendChild(c);
+  }
+  for(var i=0;i<shown.length;i++)sc.appendChild(msgNode(shown[i]));
+  if(S.live){
+    var n=msgNode({uid:"claude",t:S.live.text||"",ts:Date.now(),kind:"claude",via:S.live.uid});
+    n.querySelector(".text").appendChild(el("span","cursor"));
+    sc.appendChild(n);
+  }
+  if(bottom)sc.scrollTop=sc.scrollHeight;
+}
+
+function msgNode(m){
+  var ai=m.kind==="claude",row=el("div","msg"+(ai?" ai":""));
+  var av=el("div","who",ai?"C":initials(fullFor(m.uid)));
+  if(!ai)av.style.color=colorFor(m.uid);
+  row.appendChild(av);
+
+  var b=el("div","body"),meta=el("div","meta");
+  var nm=el("span","nm",nameFor(ai?"claude":m.uid));
+  if(!ai)nm.style.color=colorFor(m.uid);
+  meta.appendChild(nm);
+  meta.appendChild(el("span","tm",clock(m.ts)));
+  if(ai)meta.appendChild(el("span","tag","ON "+nameFor(m.via||m.uid).toUpperCase()+"’S QUOTA"));
+  b.appendChild(meta);
+
+  var p=el("p","text");
+  var txt=m.t||"";
+  var hit=txt.match(/^(\s*)@claude\b/i);
+  if(hit&&!ai){
+    p.appendChild(document.createTextNode(hit[1]));
+    p.appendChild(el("span","mention","@claude"));
+    p.appendChild(document.createTextNode(txt.slice(hit[0].length)));
+  } else { p.textContent=txt; }
+  b.appendChild(p);
+  row.appendChild(b);
+  return row;
+}
+
+/* ---------- render: header ---------- */
+function renderPeers(){
+  var box=$("peers");clear(box);
+  var list=[],seen={};
+  if(S.demo){ for(var d=0;d<DEMO_PEOPLE.length;d++)list.push({uid:DEMO_PEOPLE[d].uid}); }
+  else {
+    for(var i=0;i<S.peers.length;i++){var u=S.peers[i]&&(S.peers[i].uid||S.peers[i].id);
+      if(u&&!seen[u]){seen[u]=1;list.push({uid:u,asking:S.peers[i].asking});}}
+    if(!list.length)list.push({uid:S.uid});
+  }
+  for(var j=0;j<list.length;j++){
+    var a=el("div","av"+(list[j].asking?" busy":""),initials(fullFor(list[j].uid)));
+    a.style.color=colorFor(list[j].uid);
+    a.title=nameFor(list[j].uid)+(list[j].uid===S.uid?" (you)":"");
+    box.appendChild(a);
+  }
+  var busy=null;
+  for(var k=0;k<S.peers.length;k++){var pu=S.peers[k]&&(S.peers[k].uid||S.peers[k].id);
+    if(S.peers[k]&&S.peers[k].asking&&pu!==S.uid)busy=pu;}
+  var note=$("presenceNote");
+  if(busy){note.textContent=nameFor(busy)+" is asking";note.style.color="var(--clay)";}
+  else{note.textContent=list.length>1?list.length+" here":"";note.style.color="var(--mute)";}
+}
+
+function renderQuota(){
+  var p=$("quota");
+  p.className="pill "+(S.quota==="ok"?"ok":S.quota==="spent"?"warn":"bad");
+  p.textContent=S.quota==="ok"?"Your Claude · ready"
+    :S.quota==="spent"?"Your Claude · out for now":"Your Claude · unavailable";
+  $("askBtn").disabled=S.quota!=="ok"||S.asking||(!S.sample&&!S.demo);
+  $("send").disabled=S.asking&&false;
+  var h=$("hint");
+  if(S.asking)h.textContent="You started this one, so only you can stop it.";
+  else if(S.quota==="spent")h.textContent="Your messages still reach the room. Nobody else’s quota is affected by yours.";
+  else if(S.quota==="denied")h.textContent="Claude is unavailable for you here. The room still works.";
+  else h.textContent="Enter sends · Shift+Enter for a new line";
+}
+
+/* ---------- render: panels ---------- */
+function roomTopic(){
+  var m=S.shared.meta;
+  if(m&&typeof m.topic==="string"&&m.topic)return m.topic;
+  var st=S.shared.state;
+  if(st&&typeof st.topic==="string"&&st.topic)return st.topic;
+  return S.demo?DEMO_TOPIC:"";
+}
+function setTopic(v){
+  var t=String(v||"").trim().slice(0,140);
+  if(!t)return;
+  S.shared.meta=S.shared.meta||{};
+  S.shared.meta.topic=t;S.shared.meta.updatedAt=Date.now();
+  renderAll();
+  if(!S.demo&&S.db){try{S.db.doc("shared/meta").set(S.shared.meta).catch(function(){
+    banner("Could not save the room's question. You may only have read access here.","err");});}catch(e){}}
+}
+function renderStand(){
+  var st=S.shared.state||{};
+  $("topic").textContent=roomTopic()||"Untitled room";
+
+  var pos=arr(st.positions).slice(0,6),box=$("positions");clear(box);
+  if(!pos.length)box.appendChild(el("p","none","Nothing staked out yet."));
+  for(var i=0;i<pos.length;i++){
+    var p=pos[i]||{},card=el("div","stance"),top=el("div","top");
+    var dot=el("span","dot");dot.style.background=colorFor(p.uid||i);top.appendChild(dot);
+    var nm=el("span","nm",nameFor(p.uid));nm.style.color=colorFor(p.uid||i);top.appendChild(nm);
+    card.appendChild(top);
+    card.appendChild(el("p","st",str(p.stance,200)));
+    var bc=arr(p.because).slice(0,4);
+    if(bc.length){var ul=el("ul");for(var b=0;b<bc.length;b++)ul.appendChild(el("li","",str(bc[b],160)));card.appendChild(ul);}
+    box.appendChild(card);
+  }
+  rows("agreed",arr(st.agreed),"✓","var(--green)","Nothing settled yet.");
+  rows("clash",arr(st.disagreed),"✕","var(--rust)","Nothing contested right now.");
+  rows("open",arr(st.open),"?","#B07D2B","No open questions.");
+}
+function rows(id,items,mark,color,emptyText){
+  var ul=$(id);clear(ul);
+  if(!items.length){var li=el("li","",emptyText);li.style.paddingLeft="0";li.style.color="var(--dim)";
+    li.style.fontStyle="italic";ul.appendChild(li);return;}
+  for(var i=0;i<Math.min(items.length,8);i++){
+    var li2=el("li");var mk=el("span","mk",mark);mk.style.color=color;
+    li2.appendChild(mk);li2.appendChild(document.createTextNode(str(items[i],220)));
+    ul.appendChild(li2);
+  }
+}
+
+function renderSees(){
+  var segs=$("tierSeg").querySelectorAll("button");
+  for(var i=0;i<segs.length;i++)segs[i].setAttribute("aria-pressed",segs[i].getAttribute("data-tier")===S.tier?"true":"false");
+
+  var lr=$("lastRun");clear(lr);
+  if(!S.lastRun){ lr.appendChild(mrow("Nothing asked yet","")); }
+  else{
+    lr.appendChild(mrow("Asked by",nameFor(S.lastRun.uid)));
+    lr.appendChild(mrow("Depth requested",S.lastRun.asked));
+    lr.appendChild(mrow("Model used",S.lastRun.applied||"not reported"));
+    lr.appendChild(mrow("Answer length",S.lastRun.chars+" characters"));
+  }
+
+  var all=transcript(),recent=liveTurns();
+  var mapChars=S.shared.state?JSON.stringify(S.shared.state).length:0;
+  var sumChars=S.shared.summary&&S.shared.summary.text?S.shared.summary.text.length:0;
+  var sent=Math.min(RECENT,recent.length),cr=$("ctxRows");clear(cr);
+  cr.appendChild(mrow("Argument map",mapChars?mapChars+" characters":"not built yet"));
+  cr.appendChild(mrow("Rolling summary",sumChars?(all.length-recent.length)+" turns folded":"nothing folded yet"));
+  cr.appendChild(mrow("Recent turns sent whole",String(sent)));
+  cr.appendChild(mrow("Turns in the room",String(all.length)));
+  cr.appendChild(mrow("Your note",S.note?S.note.length+" characters":"empty"));
+
+  var cc=$("capChips");clear(cc);
+  chip(cc,"shared history",S.caps.db);
+  chip(cc,"live presence",S.caps.room);
+  chip(cc,"claude",S.caps.sample);
+  chip(cc,"identity",S.caps.user);
+}
+function mrow(k,v){var r=el("div","mrow");r.appendChild(el("span","k",k));
+  if(v)r.appendChild(el("span","v",v));return r;}
+function chip(box,label,on){var c=el("span","cap-chip "+(on?"on":"off"),label+(on?"":" off"));box.appendChild(c);}
+
+function renderAll(){renderThread();renderStand();renderPeers();renderQuota();renderSees();}
+
+function banner(text,kind){
+  var b=el("div","banner"+(kind==="err"?" err":""));
+  b.appendChild(el("span","ico","!"));
+  b.appendChild(el("p","",text)).style.margin="0";
+  $("banners").appendChild(b);
+  return b;
+}
+function clearBanners(){clear($("banners"));}
+
+/* ---------- writing ---------- */
+function myDoc(){return S.db?S.db.doc("msgs/"+S.uid):null;}
+var saving=false,again=false;
+function saveMine(){
+  if(S.demo||!S.db)return Promise.resolve();
+  if(saving){again=true;return Promise.resolve();}
+  saving=true;
+  return myDoc().set({messages:S.mine,updatedAt:Date.now()})
+    .catch(function(e){banner("Could not save your message. "+((e&&e.message)||""),"err");})
+    .then(function(){saving=false;if(again){again=false;return saveMine();}});
+}
+function post(text,kind){
+  var m={t:text,ts:Date.now(),kind:kind||"human"};
+  S.mine.push(m);S.docs[S.uid]=S.mine;
+  renderAll();
+  if(S.room&&!S.demo){try{S.room.emit("msg",{uid:S.uid,m:m});}catch(e){}}
+  return saveMine();
+}
+
+/* ---------- context ---------- */
+var RUBRIC=[
+"You are facilitating a group working through a decision together.",
+"You are not a chat partner and not a tie-breaker. Your job:",
+"1) Answer the question actually asked, briefly and concretely.",
+"2) Separate real disagreement (people want different outcomes) from people talking past each other.",
+"3) Name what the group has not checked yet.",
+"Never side with whoever spoke last. If evidence could settle a split, say what evidence would settle it.",
+"Address the room, not one person. Be direct and short. No preamble, no flattery."
+].join("\n");
+
+function buildInput(q){
+  var recent=liveTurns().slice(-RECENT),parts=[RUBRIC,""];
+  var names=[],seen={};
+  for(var k in S.docs)if(!seen[k]){seen[k]=1;names.push(nameFor(k));}
+  parts.push("PEOPLE IN THE ROOM: "+(names.join(", ")||nameFor(S.uid)));
+  if(S.shared.state){parts.push("","WHERE THE ARGUMENT STANDS (your running map, JSON):",
+    JSON.stringify(S.shared.state).slice(0,4000));}
+  if(S.shared.summary&&S.shared.summary.text){parts.push("","EARLIER IN THE ROOM (summary):",
+    str(S.shared.summary.text,2500));}
+  if(recent.length){parts.push("","MOST RECENT TURNS:");
+    for(var r=0;r<recent.length;r++)
+      parts.push((recent[r].kind==="claude"?"Claude":nameFor(recent[r].uid))+": "+str(recent[r].t,900));}
+  if(S.note)parts.push("","A PRIVATE NOTE FROM "+nameFor(S.uid)+" ABOUT HOW THEY WANT TO BE ANSWERED (do not quote it): "+str(S.note,600));
+  parts.push("",nameFor(S.uid)+" is now asking the room: "+q);
+  return parts.join("\n");
+}
+
+/* ---------- asking ---------- */
+function ask(q){
+  if(S.asking||S.quota!=="ok")return;
+  S.asking=true;S.live={uid:S.uid,text:""};
+  $("stop").hidden=false;renderQuota();presence({asking:true});
+  if(S.room&&!S.demo){try{S.room.emit("stream",{uid:S.uid,text:"",done:false});}catch(e){}}
+
+  if(!S.sample){ // demo without Claude granted: still show the shape
+    var canned="This copy is not connected to Claude, so there is no live answer here. In the published artifact this is where the reply streams in, charged to whoever asked. Everything else on this screen is real: the argument map, the per-person permissions and the quota states.";
+    var i=0,tick=setInterval(function(){
+      i+=3;S.live.text=canned.slice(0,i);renderThread();
+      if(i>=canned.length){clearInterval(tick);finishAsk(canned);}
+    },24);
+    return;
+  }
+
+  var ctrl=(typeof AbortController!=="undefined")?new AbortController():null;
+  S.abort=ctrl;
+  var lastEmit=0,askedTier=S.tier;
+
+  S.sample(buildInput(q),{
+    modelTier:askedTier,cache:false,
+    signal:ctrl?ctrl.signal:undefined,
+    onText:function(ev){
+      S.live.text=(ev&&ev.text)||"";renderThread();
+      var now=Date.now();
+      if(S.room&&!S.demo&&now-lastEmit>220){lastEmit=now;
+        try{S.room.emit("stream",{uid:S.uid,text:S.live.text,done:false});}catch(e){}}
+    }
+  }).then(function(res){
+    var text=(res&&res.text)||S.live.text||"";
+    if(res&&res.truncated)text+="\n\n[cut off — ask for the rest]";
+    S.lastRun={uid:S.uid,asked:askedTier==="quick"?"Quick":askedTier==="complex"?"Deep":"Standard",
+      applied:(res&&res.modelApplied)||"",chars:text.length};
+    finishAsk(text);
+    updateMap(q,text);
+  }).catch(function(err){
+    var code=err&&err.code;
+    if(code==="rate_limited"){
+      S.quota="spent";
+      banner("Your Claude is out for now, the way mobile data runs out. Keep reading and talking to the room — only the @claude button pauses, and others can still ask.");
+    } else if(code==="not_granted"){
+      S.quota="denied";
+      banner("Claude is not available for you on this page, so the @claude button is off. Everything else in the room works.","err");
+    } else if(code!=="aborted"&&!(err&&err.name==="AbortError")){
+      banner("That request failed: "+((err&&err.message)||"unknown error"),"err");
+    }
+    var partial=(err&&err.text)||(S.live&&S.live.text);
+    finishAsk(partial&&partial.length>40?partial+"\n\n[incomplete]":null);
+  });
+}
+function finishAsk(text){
+  S.asking=false;S.abort=null;S.live=null;
+  $("stop").hidden=true;presence({asking:false});renderQuota();renderSees();
+  if(S.room&&!S.demo){try{S.room.emit("stream",{uid:S.uid,text:text||"",done:true});}catch(e){}}
+  if(text)post(text,"claude");else renderAll();
+}
+
+/* ---------- argument map ---------- */
+function updateMap(q,a){
+  if(!S.sample)return;
+  var cur=S.shared.state||{topic:"",positions:[],agreed:[],disagreed:[],open:[],version:0};
+  var input=[
+"Maintain a compact map of a group's argument. Return ONLY JSON, no prose.",
+"Shape: {\"topic\":string,\"positions\":[{\"uid\":string,\"stance\":string,\"because\":[string]}],\"agreed\":[string],\"disagreed\":[string],\"open\":[string]}",
+"Keep it SHORT: topic under 12 words, each string under 20 words, max 6 positions, max 5 per list.",
+"'disagreed' is only where people want genuinely different outcomes, not wording differences.",
+"'open' is what nobody has checked yet. Carry forward what is still true; drop what is resolved.",
+"Keep each uid exactly as given.","",
+"CURRENT MAP: "+JSON.stringify(cur),"",
+"UID OF THE ASKER: "+S.uid,
+"THEY ASKED: "+str(q,600),
+"CLAUDE REPLIED: "+str(a,1200)
+  ].join("\n");
+
+  S.sample.json(input,{modelTier:"quick",cache:false}).then(function(next){
+    if(!next||typeof next!=="object")return;
+    var clean={
+      topic:str(next.topic,140),
+      positions:arr(next.positions).slice(0,6).map(function(p){
+        return {uid:str(p&&p.uid,80),stance:str(p&&p.stance,200),
+          because:arr(p&&p.because).slice(0,4).map(function(x){return str(x,160);})};}),
+      agreed:arr(next.agreed).slice(0,5).map(function(x){return str(x,220);}),
+      disagreed:arr(next.disagreed).slice(0,5).map(function(x){return str(x,220);}),
+      open:arr(next.open).slice(0,5).map(function(x){return str(x,220);}),
+      version:(+cur.version||0)+1,updatedAt:Date.now()
+    };
+    S.shared.state=clean;renderStand();renderSees();
+    if(!S.demo&&S.db)return S.db.doc("shared/state").set(clean);
+  }).catch(function(){});
+  maybeRoll();
+}
+function maybeRoll(){
+  if(!S.sample)return;
+  var live=liveTurns();
+  if(live.length<ROLL_AT)return;
+  var retire=live.slice(0,ROLL_SIZE);
+  var lines=retire.map(function(m){
+    return (m.kind==="claude"?"Claude":nameFor(m.uid))+": "+str(m.t,500);}).join("\n");
+  var input=[
+"Extend a running summary of a group's discussion. Plain prose, no headings, under 180 words.",
+"Keep decisions, commitments, numbers, names and anything unresolved. Drop small talk.","",
+"SUMMARY SO FAR: "+(str(S.shared.summary&&S.shared.summary.text,2000)||"(nothing yet)"),"",
+"NEW TURNS TO FOLD IN:",lines].join("\n");
+  S.sample(input,{modelTier:"quick",cache:false}).then(function(res){
+    var doc={text:str(res&&res.text,2600),coversUpTo:retire[retire.length-1].ts,updatedAt:Date.now()};
+    S.shared.summary=doc;renderAll();
+    if(!S.demo&&S.db)return S.db.doc("shared/summary").set(doc);
+  }).catch(function(){});
+}
+
+/* ---------- presence / fairness ---------- */
+function presence(patch){
+  if(!S.room||S.demo)return;
+  var base={uid:S.uid,name:nameFor(S.uid),asking:S.asking,quota:S.quota};
+  for(var k in patch)base[k]=patch[k];
+  try{S.room.presence(base);}catch(e){}
+}
+function noteAsk(uid){
+  if(S.streak.uid===uid)S.streak.n++;else S.streak={uid:uid,n:1};
+  var others=0,seen={};
+  if(S.demo)others=DEMO_PEOPLE.length-1;
+  else for(var i=0;i<S.peers.length;i++){var u=S.peers[i]&&(S.peers[i].uid||S.peers[i].id);
+    if(u&&u!==uid&&!seen[u]){seen[u]=1;others++;}}
+  var n=$("nudge");
+  if(S.streak.n>=SOFT_STREAK&&others>0){
+    n.textContent=nameFor(uid)+" has asked "+S.streak.n+" in a row"+(uid===S.uid?" — worth leaving space for someone else.":".");
+    n.style.display="block";
+  } else n.style.display="none";
+}
+
+/* ---------- input ---------- */
+function submit(force){
+  var ta=$("input"),raw=ta.value.replace(/\s+$/,"");
+  if(!raw)return;
+  var isAsk=force||/(^|\s)@claude\b/i.test(raw);
+  var text=raw.replace(/(^|\s)@claude\b/i,"$1").replace(/^\s+/,"");
+  ta.value="";ta.style.height="auto";
+  if(isAsk&&S.quota!=="ok"){
+    banner(S.quota==="spent"
+      ? "Your Claude is out, so that went to the room as an ordinary message. Anyone with room left can ask it."
+      : "Claude is unavailable for you here, so that went to the room as an ordinary message.");
+    isAsk=false;
+  }
+  if(!text)return;
+  post(text,"human");
+  if(isAsk){noteAsk(S.uid);ask(text);}
+}
+$("send").addEventListener("click",function(){submit(false);});
+$("askBtn").addEventListener("click",function(){submit(true);});
+$("stop").addEventListener("click",function(){ if(S.abort){try{S.abort.abort();}catch(e){}} });
+$("input").addEventListener("keydown",function(e){
+  if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submit(false);}});
+$("input").addEventListener("input",function(){
+  this.style.height="auto";this.style.height=Math.min(this.scrollHeight,150)+"px";});
+
+/* rename the room's question */
+$("editTopic").addEventListener("click",function(){
+  var h=$("topic"),inp=$("topicInput");
+  inp.value=roomTopic();
+  h.hidden=true;this.hidden=true;inp.hidden=false;inp.focus();inp.select();
+});
+function closeTopic(commit){
+  var h=$("topic"),inp=$("topicInput");
+  if(commit)setTopic(inp.value);
+  inp.hidden=true;h.hidden=false;$("editTopic").hidden=false;
+  renderStand();
+}
+$("topicInput").addEventListener("keydown",function(e){
+  if(e.key==="Enter"){e.preventDefault();closeTopic(true);}
+  if(e.key==="Escape"){e.preventDefault();closeTopic(false);}
+});
+$("topicInput").addEventListener("blur",function(){closeTopic(true);});
+
+/* decision memo */
+function writeMemo(){
+  if(!S.sample||S.asking)return;
+  var b=$("memoBtn");
+  b.disabled=true;b.textContent="Writing…";
+  var recent=liveTurns().slice(-RECENT);
+  var lines=recent.map(function(m){
+    return (m.kind==="claude"?"Claude":nameFor(m.uid))+": "+str(m.t,700);}).join("\n");
+  var input=[
+"Write a short decision memo for people who were not in the room. Markdown, under 250 words.",
+"Sections, in this order and no others: Question, Where it landed, Why, Still open, Who does what next.",
+"Use only what the room actually said. If something was never settled, put it under Still open rather than inventing a conclusion.",
+"If nobody committed to a next step, say so plainly instead of making one up.","",
+"THE QUESTION: "+(roomTopic()||"(not named)"),"",
+"ARGUMENT MAP: "+JSON.stringify(S.shared.state||{}),"",
+"EARLIER: "+(str(S.shared.summary&&S.shared.summary.text,2000)||"(nothing folded yet)"),"",
+"RECENT TURNS:",lines].join("\n");
+
+  S.sample(input,{modelTier:"default",cache:false}).then(function(res){
+    var text=(res&&res.text)||"";
+    if(!text)throw new Error("empty memo");
+    S.memo=text;
+    post(text,"claude");
+    $("memoDl").hidden=false;
+    $("memoCap").textContent="Posted to the room. Everyone can read it, and the download is yours.";
+    b.disabled=false;b.textContent="Rewrite the memo";
+  }).catch(function(err){
+    b.disabled=false;b.textContent="Write the decision memo";
+    if(err&&err.code==="rate_limited"){
+      S.quota="spent";renderQuota();
+      banner("Your Claude is out for now, so the memo did not run. Anyone with room left can write it instead.");
+    } else {
+      banner("The memo could not be written: "+((err&&err.message)||"unknown error"),"err");
+    }
+  });
+}
+$("memoBtn").addEventListener("click",writeMemo);
+$("memoDl").addEventListener("click",function(){
+  if(!S.downloads||!S.memo)return;
+  var slug=(roomTopic()||"quorum-room").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
+  S.downloads.save({filename:(slug||"quorum-room")+"-memo.md",data:S.memo})
+    .catch(function(){ banner("The file was not saved. Your browser may have declined it."); });
+});
+
+/* tabs */
+function showTab(which){
+  S.tab=which;
+  $("tabStand").setAttribute("aria-selected",which==="stand"?"true":"false");
+  $("tabSees").setAttribute("aria-selected",which==="sees"?"true":"false");
+  $("paneStand").hidden=which!=="stand";
+  $("paneSees").hidden=which!=="sees";
+}
+$("tabStand").addEventListener("click",function(){showTab("stand");});
+$("tabSees").addEventListener("click",function(){showTab("sees");renderSees();});
+
+/* depth */
+$("tierSeg").addEventListener("click",function(e){
+  var b=e.target.closest("button[data-tier]");if(!b)return;
+  S.tier=b.getAttribute("data-tier");renderSees();
+});
+
+/* private note */
+var noteTimer=null;
+$("note").addEventListener("input",function(){
+  S.note=this.value.slice(0,1200);
+  renderSees();
+  if(S.demo||!S.db||!S.uid)return;
+  clearTimeout(noteTimer);
+  noteTimer=setTimeout(function(){
+    try{ S.db.collection("data/users/"+S.uid).doc("prefs").set({note:S.note,updatedAt:Date.now()}).catch(function(){}); }
+    catch(e){}
+  },700);
+});
+
+/* ---------- demo mode ---------- */
+function renderWhoBtns(){
+  var box=$("whoBtns");clear(box);
+  for(var i=0;i<DEMO_PEOPLE.length;i++){
+    (function(p,idx){
+      var b=el("button","who-btn");
+      b.type="button";
+      b.setAttribute("aria-pressed",idx===S.demoIdx?"true":"false");
+      b.appendChild(document.createTextNode(p.name));
+      var t=el("span","tier",p.tier+(p.quota==="ok"?"":p.quota==="spent"?" · out":" · no access"));
+      b.appendChild(t);
+      b.addEventListener("click",function(){switchTo(idx);});
+      box.appendChild(b);
+    })(DEMO_PEOPLE[i],i);
+  }
+}
+function switchTo(idx){
+  S.demoIdx=idx;
+  var p=DEMO_PEOPLE[idx];
+  S.uid=p.uid;S.quota=p.quota;
+  S.mine=arr(S.docs[p.uid]);
+  S.streak={uid:null,n:0};$("nudge").style.display="none";
+  clearBanners();
+  if(p.quota==="spent")banner("Meera has used up her Claude for now. She keeps reading and talking; only @claude is paused for her.");
+  if(p.quota==="denied")banner("Nikhil is on the Free plan in this scenario, so Claude is unavailable to him here. The room still works for him.","err");
+  if(S.mirrorIdx===S.demoIdx)S.mirrorIdx=(S.demoIdx+1)%DEMO_PEOPLE.length;
+  renderWhoBtns();renderMirrorSel();renderAll();
+}
+function enterDemo(){
+  S.demo=true;
+  var dn=document.querySelector("#demobar .demo-note");
+  if(dn)dn.textContent=S.sample
+    ? "Simulated people. Questions still run on your own Claude."
+    : "Simulated people, recorded conversation. This copy is not connected to Claude.";
+  $("demobar").className="on";
+  $("demoBtn").hidden=true;
+  S.docs={};
+  for(var k in DEMO_MSGS)S.docs[k]=DEMO_MSGS[k].slice();
+  S.shared.state=JSON.parse(JSON.stringify(DEMO_STATE));
+  S.shared.meta={topic:DEMO_TOPIC,updatedAt:T0};
+  S.shared.summary={text:"The group picked Thursday for the launch three weeks ago. Rahul raised the payments bug on Friday and it has been reproduced twice since. Nobody has disputed that the bug exists; the argument has been about whether it is rare enough to ship past.",coversUpTo:T0+30000,updatedAt:T0};
+  renderWhoBtns();switchTo(0);showTab("stand");
+}
+function exitDemo(){
+  setSplit(false);
+  S.demo=false;
+  $("demobar").className="";
+  $("demoBtn").hidden=false;
+  S.docs={};S.mine=[];S.shared={state:null,summary:null,meta:null};S.memo="";
+  clearBanners();
+  boot();
+}
+function renderMirrorSel(){
+  var s=$("mirrorSel");clear(s);
+  for(var i=0;i<DEMO_PEOPLE.length;i++){
+    if(i===S.demoIdx)continue;
+    var o=document.createElement("option");
+    o.value=String(i);o.textContent=DEMO_PEOPLE[i].name+"’s screen";
+    if(i===S.mirrorIdx)o.selected=true;
+    s.appendChild(o);
+  }
+}
+function setSplit(on){
+  S.split=!!on;
+  $("splitBtn").setAttribute("aria-pressed",S.split?"true":"false");
+  $("mirrorSel").hidden=!S.split;
+  $("paneA").hidden=!S.split;$("paneB").hidden=!S.split;
+  document.querySelector("main").className=S.split?"split":"";
+  if(S.split&&S.mirrorIdx===S.demoIdx)S.mirrorIdx=(S.demoIdx+1)%DEMO_PEOPLE.length;
+  renderMirrorSel();renderAll();
+}
+$("splitBtn").addEventListener("click",function(){ if(S.demo)setSplit(!S.split); });
+$("mirrorSel").addEventListener("change",function(){ S.mirrorIdx=+this.value||0; renderAll(); });
+
+$("demoBtn").addEventListener("click",enterDemo);
+$("exitDemo").addEventListener("click",exitDemo);
+
+/* ---------- boot ---------- */
+function use(n){
+  if(!window.claude||!window.claude.use)return Promise.resolve(null);
+  return Promise.resolve(window.claude.use(n)).catch(function(){return null;});
+}
+function withTimeout(p,ms){
+  return new Promise(function(res){
+    var done=false,t=setTimeout(function(){if(!done){done=true;res(null);}},ms);
+    p.then(function(v){if(!done){done=true;clearTimeout(t);res(v);}},
+           function(){if(!done){done=true;clearTimeout(t);res(null);}});
+  });
+}
+function boot(){
+  Promise.all([withTimeout(use("user"),10000),withTimeout(use("db"),10000),
+               withTimeout(use("room"),10000),withTimeout(use("sample"),10000),
+               withTimeout(use("downloads"),10000)])
+  .then(function(r){
+    S.user=r[0];S.db=r[1];S.room=r[2];S.sample=r[3];S.downloads=r[4];
+    S.caps={user:!!S.user,db:!!S.db,room:!!S.room,sample:!!S.sample};
+    $("memoBtn").disabled=!S.sample;
+    if(!S.downloads)$("memoDl").remove();
+    if(!S.sample)S.quota="denied"; else S.quota="ok";
+    var idStep=S.user?Promise.resolve(S.user.id()).catch(function(){return null;}):Promise.resolve(null);
+    return idStep.then(function(id){
+      S.uid=id||("local-"+Math.random().toString(36).slice(2,8));
+      if(!S.db){
+        enterDemo();
+        banner("This is the standalone copy. The shared room, live Claude answers, presence and downloads only work in the published artifact — here the interface runs on a recorded conversation. Everything you can click is real.");
+        return;
+      }
+      loadNote();
+      return startDb().then(startRoom);
+    });
+  }).then(function(){ renderAll(); })
+  .catch(function(e){ banner("The room could not start: "+((e&&e.message)||"unknown error"),"err"); });
+}
+function loadNote(){
+  try{
+    S.db.collection("data/users/"+S.uid).doc("prefs").get().then(function(d){
+      var data=d&&(d.data||d);
+      if(data&&typeof data.note==="string"){S.note=data.note;$("note").value=S.note;renderSees();}
+    }).catch(function(){});
+  }catch(e){}
+}
+function startDb(){
+  var loaded=false;
+  var guard=setTimeout(function(){
+    if(!loaded)banner("Shared history is slow to load. The room still works; older messages may appear late.");},10000);
+  try{
+    S.db.collection("msgs").onSnapshot(function(docs){
+      loaded=true;clearTimeout(guard);
+      if(S.demo)return;
+      var next={};
+      (docs||[]).forEach(function(d){
+        var uid=d&&(d.id||d.key),data=d&&(d.data||d);
+        if(uid)next[uid]=arr(data&&data.messages);
+      });
+      S.docs=next;
+      if(next[S.uid])S.mine=next[S.uid];
+      resolveNames();renderAll();
+    });
+    S.db.doc("shared/state").onSnapshot(function(d){
+      if(S.demo)return;
+      S.shared.state=(d&&(d.data||d))||null;renderStand();renderSees();});
+    S.db.doc("shared/summary").onSnapshot(function(d){
+      if(S.demo)return;
+      S.shared.summary=(d&&(d.data||d))||null;renderAll();});
+    S.db.doc("shared/meta").onSnapshot(function(d){
+      if(S.demo)return;
+      S.shared.meta=(d&&(d.data||d))||null;renderAll();});
+  }catch(e){banner("Could not subscribe to shared history: "+((e&&e.message)||""),"err");}
+  return Promise.resolve();
+}
+function resolveNames(){
+  if(!S.user||!S.user.profiles)return;
+  var ids=[],seen={};
+  for(var k in S.docs)if(!seen[k]){seen[k]=1;ids.push(k);}
+  for(var i=0;i<S.peers.length;i++){var u=S.peers[i]&&(S.peers[i].uid||S.peers[i].id);
+    if(u&&!seen[u]){seen[u]=1;ids.push(u);}}
+  if(!ids.length)return;
+  Promise.resolve(S.user.profiles(ids)).then(function(ps){
+    var changed=false;
+    for(var j=0;j<ids.length;j++){
+      var p=ps&&ps[ids[j]],nm=(p&&p.name)||"";
+      if(nm&&S.names[ids[j]]!==nm){S.names[ids[j]]=nm;changed=true;}
+    }
+    if(changed)renderAll();
+  }).catch(function(){});
+}
+function startRoom(){
+  if(!S.room)return;
+  try{
+    S.room.onPeers(function(peers){ if(S.demo)return; S.peers=arr(peers);resolveNames();renderPeers(); });
+    S.room.on("msg",function(d){
+      if(S.demo||!d||!d.uid||d.uid===S.uid)return;
+      var m=d.m||{};if(typeof m.t!=="string")return;
+      var l=arr(S.docs[d.uid]).slice();
+      l.push({t:str(m.t,4000),ts:+m.ts||Date.now(),kind:m.kind==="claude"?"claude":"human"});
+      S.docs[d.uid]=l;renderThread();
+    });
+    S.room.on("stream",function(d){
+      if(S.demo||!d||!d.uid||d.uid===S.uid)return;
+      if(d.done){S.live=null;renderThread();return;}
+      S.live={uid:d.uid,text:str(d.text,8000)};renderThread();
+    });
+    presence({});
+  }catch(e){}
+}
+
+showTab("stand");
+boot();
+})();
+</script>
+</body>
+</html>
