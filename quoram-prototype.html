@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quoram</title>
+<meta name="claude:search" content="Quoram is a prototype landing page and demo for a shared room where several people hold one conversation with Claude. The landing page is a dark cinematic scroll: two hands made of light, one blue and one amber, reach toward each other across a nebula, then dissolve into particles as you scroll. Built with Three.js. An Enter the room button opens a working chat prototype with a message stream, @claude replies, a live Where we stand panel tracking positions, agreements, real disagreements and open questions, and a generated decision memo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400&family=Chivo:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* Quoram: one dark room, light arriving from many directions and meeting in the middle.
+     Layout: a fixed WebGL field behind a narrow editorial column; one light panel as contrast. */
+  :root{
+    --void:#05070c; --ink:#0a0d16; --veil:#101524; --raise:#161c2d;
+    --line:rgba(188,205,235,.13); --line-2:rgba(188,205,235,.26);
+    --text:#eceae4; --muted:#8b94a8; --dim:#5f6880;
+    --ember:#e0845a; --ember-soft:rgba(224,132,90,.14);
+    --signal:#7fb8cf; --agree:#86b596; --clash:#d9736d; --open:#c9a961;
+    --paper:#f2efe8; --paper-ink:#1a1a18;
+    --display:"Bodoni Moda",Georgia,"Times New Roman",serif;
+    --body:"Chivo",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--void);color:var(--text);font-family:var(--body);font-weight:300;
+    font-size:clamp(15px,.4vw + 14px,17px);line-height:1.62;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  h1,h2,h3{font-family:var(--display);font-weight:400;text-wrap:balance;margin:0;letter-spacing:-.01em}
+  a{color:inherit}
+  ::selection{background:var(--ember);color:#160b05}
+  :focus-visible{outline:2px solid var(--ember);outline-offset:3px;border-radius:2px}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+  .wrap{width:min(1120px,100% - 2.5rem);margin-inline:auto}
+  .col{width:min(640px,100%)}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+  /* field: the 3D scene sits behind everything, plus grain and vignette */
+  #nebula{position:fixed;inset:-12%;z-index:0;pointer-events:none;background:
+     radial-gradient(44% 48% at 16% 54%,rgba(44,104,186,.34),transparent 70%),
+     radial-gradient(40% 44% at 86% 60%,rgba(212,100,42,.32),transparent 70%),
+     radial-gradient(34% 30% at 64% 20%,rgba(112,76,184,.16),transparent 72%),
+     radial-gradient(30% 26% at 36% 86%,rgba(40,120,160,.14),transparent 74%),
+     #05070c;
+    animation:drift 48s ease-in-out infinite alternate;will-change:transform}
+  @keyframes drift{from{transform:scale(1.03) translate3d(-1%,.5%,0)}to{transform:scale(1.09) translate3d(2%,-1.5%,0)}}
+  #field{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;display:block}
+  #vignette{position:fixed;inset:0;z-index:2;pointer-events:none;
+    background:radial-gradient(135% 100% at 50% 40%,transparent 36%,rgba(5,7,12,.42) 74%,rgba(5,7,12,.92) 100%)}
+  #grain{position:fixed;inset:-50%;z-index:3;pointer-events:none;opacity:.055;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E")}
+  #site{position:relative;z-index:4}
+  .rv-pre{opacity:0;transform:translateY(22px)}
+  .rv.in{animation:rise 1s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+</style>
+<div id="nebula" aria-hidden="true"></div>
+<canvas id="field" aria-hidden="true"></canvas>
+<div id="vignette" aria-hidden="true"></div>
+<div id="grain" aria-hidden="true"></div>
+
+<main id="site">
+
+<style>
+  /* topbar */
+  .topbar{position:sticky;top:0;z-index:40;backdrop-filter:blur(14px);
+    background:linear-gradient(to bottom,rgba(5,7,12,.88),rgba(5,7,12,0));border-bottom:1px solid transparent}
+  .topbar .wrap{display:flex;align-items:center;gap:1.25rem;height:66px}
+  .mark{font-family:var(--mono);font-size:13px;letter-spacing:.34em;text-decoration:none;color:var(--text)}
+  .mark b{font-weight:500}
+  .mark i{font-style:normal;color:var(--ember)}
+  .topnav{margin-left:auto;display:flex;align-items:center;gap:1.6rem}
+  .topnav a{font-size:13.5px;color:var(--muted);text-decoration:none;transition:color .25s}
+  .topnav a:hover{color:var(--text)}
+  .btn{display:inline-flex;align-items:center;gap:.55rem;border:0;cursor:pointer;font-family:var(--body);
+    font-size:14px;font-weight:400;padding:.62rem 1.15rem;border-radius:999px;text-decoration:none;
+    background:var(--ember);color:#170903;transition:transform .25s,box-shadow .25s,background .25s}
+  .btn:hover{transform:translateY(-1px);box-shadow:0 10px 30px -12px rgba(224,132,90,.8)}
+  .btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line-2)}
+  .btn.ghost:hover{border-color:var(--text);box-shadow:none}
+  .btn .dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.85}
+  @media (max-width:720px){.topnav a{display:none}}
+</style>
+<header class="topbar">
+  <div class="wrap">
+    <a class="mark" href="#top"><b>QUOR</b><i>A</i><b>M</b></a>
+    <nav class="topnav">
+      <a href="#how">How it works</a>
+      <a href="#stand">Where we stand</a>
+      <a href="#yours">Your own Claude</a>
+      <button class="btn" data-enter>Enter the room<span class="dot"></span></button>
+    </nav>
+  </div>
+</header>
+
+<style>
+  /* hero */
+  .hero{padding:clamp(2.2rem,5vh,4rem) 0 clamp(3.5rem,9vh,7rem)}
+  .hero .col{max-width:720px}
+  .hero h1{font-size:clamp(2.4rem,5.4vw,4.2rem);line-height:1.02;margin:1.1rem 0 0;letter-spacing:-.025em}
+  .hero h1 em{font-style:italic;color:var(--ember)}
+  .hero .lede{margin:1.2rem 0 0;max-width:30em;color:#c3c7d2;font-size:clamp(16px,.5vw + 15px,19px)}
+  .hero .acts{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.9rem}
+  .hero .fine{margin-top:1.2rem;font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--dim)}
+  .hero .fine span{color:var(--ember);opacity:.8}
+  .ticker{display:flex;gap:.5rem;align-items:center;margin-top:2.6rem;flex-wrap:wrap}
+  .legend{display:flex;gap:1.4rem;align-items:center;margin-top:1.1rem;flex-wrap:wrap;
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .legend span{display:flex;align-items:center;gap:.5rem}
+  .legend i{width:6px;height:6px;border-radius:50%;background:var(--d);box-shadow:0 0 12px var(--d)}
+  .legend .gap{color:var(--dim);letter-spacing:.1em}
+  .ticker b{font-family:var(--mono);font-weight:400;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:.34rem .7rem}
+</style>
+<section class="hero wrap" id="top">
+  <div class="col">
+    <p class="eyebrow">People and Claude in the same room</p>
+    <h1>Argue in one place.<br>Leave with a <em>decision</em>.</h1>
+    <p class="lede">Everyone talks in the same room. Anyone asks Claude with <code style="font-family:var(--mono);font-size:.9em;color:var(--signal)">@claude</code>, on their own account, and the room keeps a running read of where it stands.</p>
+    <div class="acts">
+      <button class="btn" data-enter>Enter the room<span class="dot"></span></button>
+      <a class="btn ghost" href="#how">How it works</a>
+    </div>
+    <p class="fine"><span>&#9679;</span> Prototype. The people in the demo room are simulated and Claude's replies are scripted.</p>
+    <div class="legend">
+      <span><i style="--d:#8fd0ff"></i>the room</span>
+      <span><i style="--d:#ffb978"></i>claude</span>
+      <span class="gap">reaching for the same decision</span>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* scatter: what the room replaces */
+  .scatter{padding:clamp(4rem,11vh,8.5rem) 0}
+  .scatter h2{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.04;max-width:14ch}
+  .scatter .lines{margin:2.6rem 0 0;padding:0;list-style:none;display:grid;gap:0}
+  .scatter .lines li{display:grid;grid-template-columns:3.2rem 1fr;gap:1rem;align-items:baseline;
+    padding:1.15rem 0;border-top:1px solid var(--line)}
+  .scatter .lines li:last-child{border-bottom:1px solid var(--line)}
+  .scatter .lines b{font-family:var(--mono);font-weight:400;font-size:11px;letter-spacing:.14em;color:var(--dim)}
+  .scatter .lines p{margin:0;color:#c3c7d2}
+  .scatter .after{margin:2.4rem 0 0;max-width:40em;color:var(--muted)}
+  .scatter .after strong{font-weight:400;color:var(--text)}
+</style>
+<section class="scatter wrap">
+  <div class="col rv">
+    <p class="eyebrow">The thing that goes wrong</p>
+    <h2>One decision, six threads.</h2>
+    <ul class="lines">
+      <li><b>01</b><p>Half of it happened in a group chat nobody is going to scroll back through.</p></li>
+      <li><b>02</b><p>Two people already agree and neither of them knows it.</p></li>
+      <li><b>03</b><p>The one real disagreement is buried under forty messages of agreement.</p></li>
+      <li><b>04</b><p>Everyone asks their own AI, privately, and comes back with four different answers.</p></li>
+    </ul>
+    <p class="after">Quoram puts the whole argument in one room and keeps a <strong>running read of where it stands</strong>, updated after every message, so nobody has to reconstruct it at the end.</p>
+  </div>
+</section>
+
+<style>
+  /* how it works */
+  .how{padding:clamp(3rem,8vh,6rem) 0 clamp(4rem,11vh,8rem)}
+  .how h2{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.04;max-width:16ch;margin-bottom:3rem}
+  .steps{display:grid;gap:1px;background:var(--line);border:1px solid var(--line)}
+  @media (min-width:860px){.steps{grid-template-columns:repeat(3,1fr)}}
+  .step{background:rgba(10,13,22,.72);padding:2rem 1.7rem 2.2rem;position:relative;overflow:hidden}
+  .step:before{content:"";position:absolute;inset:0 0 auto 0;height:1px;background:var(--ember);
+    transform:scaleX(0);transform-origin:left;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
+  .step:hover:before{transform:scaleX(1)}
+  .step n{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--ember);margin-bottom:1.6rem}
+  .step h3{font-size:1.5rem;line-height:1.15;margin-bottom:.7rem}
+  .step p{margin:0;color:var(--muted);font-size:14.5px}
+  .step code{font-family:var(--mono);font-size:.88em;color:var(--signal)}
+</style>
+<section class="how wrap" id="how">
+  <div class="rv">
+    <p class="eyebrow">How it works</p>
+    <h2>Three moves, start to decision.</h2>
+  </div>
+  <div class="steps rv">
+    <article class="step">
+      <n>01 &mdash; Open</n>
+      <h3>Name the decision</h3>
+      <p>Open a room, write the question it has to settle, send the link. People join with their own Claude account, and the room says who is in it.</p>
+    </article>
+    <article class="step">
+      <n>02 &mdash; Talk</n>
+      <h3>Ask with <code>@claude</code></h3>
+      <p>Messages go to everyone. A message that starts with <code>@claude</code> runs on your account and answers the whole room, so one person's question becomes everyone's answer.</p>
+    </article>
+    <article class="step">
+      <n>03 &mdash; Close</n>
+      <h3>Leave with a memo</h3>
+      <p>One button turns the room into a decision memo: what was settled, what still is not, and who owns the next step. Readable by someone who was never in the room.</p>
+    </article>
+  </div>
+</section>
+
+<style>
+  /* where we stand: live panel preview */
+  .stand{padding:clamp(3rem,8vh,6rem) 0 clamp(4rem,11vh,8rem)}
+  .stand .grid{display:grid;gap:2.6rem;align-items:start}
+  @media (min-width:900px){.stand .grid{grid-template-columns:.85fr 1fr;gap:4rem}}
+  .stand h2{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.04;margin:1.3rem 0 1.3rem}
+  .stand .say{color:var(--muted);max-width:34em}
+  .stand .say p{margin:0 0 1rem}
+  .board{border:1px solid var(--line);background:rgba(16,21,36,.78);backdrop-filter:blur(10px);
+    box-shadow:0 40px 80px -50px #000}
+  .board .bhead{display:flex;align-items:center;gap:.6rem;padding:.85rem 1.1rem;border-bottom:1px solid var(--line)}
+  .board .bhead span{font-family:var(--mono);font-size:10.5px;letter-spacing:.17em;text-transform:uppercase;color:var(--dim)}
+  .board .bhead .live{margin-left:auto;display:flex;align-items:center;gap:.4rem;color:var(--muted);font-size:11px}
+  .board .bhead .live i{width:5px;height:5px;border-radius:50%;background:var(--agree);display:block}
+  .grp{padding:1.1rem 1.1rem 1.25rem;border-bottom:1px solid var(--line)}
+  .grp:last-child{border-bottom:0}
+  .grp>h4{margin:0 0 .7rem;font-family:var(--mono);font-weight:400;font-size:10.5px;letter-spacing:.17em;
+    text-transform:uppercase;display:flex;align-items:center;gap:.5rem}
+  .grp>h4 em{font-style:normal;width:5px;height:5px;border-radius:50%;flex:none}
+  .grp.positions>h4{color:var(--signal)} .grp.positions em{background:var(--signal)}
+  .grp.agreed>h4{color:var(--agree)} .grp.agreed em{background:var(--agree)}
+  .grp.clash>h4{color:var(--clash)} .grp.clash em{background:var(--clash)}
+  .grp.open>h4{color:var(--open)} .grp.open em{background:var(--open)}
+  .grp ul{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+  .grp li{font-size:13.5px;line-height:1.5;color:#cfd3dd;padding-left:.9rem;position:relative}
+  .grp li:before{content:"";position:absolute;left:0;top:.62em;width:4px;height:1px;background:var(--line-2)}
+  .grp li b{font-weight:500;color:var(--text)}
+  .grp .nil{color:var(--dim);font-size:13px;padding-left:0}
+  .grp .nil:before{display:none}
+  .sample{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);
+    padding:.6rem 1.1rem;border-top:1px solid var(--line)}
+</style>
+<section class="stand wrap" id="stand">
+  <div class="grid">
+    <div class="say rv">
+      <p class="eyebrow">Where we stand</p>
+      <h2>The room reads itself.</h2>
+      <p>After every message, Quoram re-sorts the conversation into four buckets. Not a summary of what was said, a read of where the group actually is.</p>
+      <p>It is the part people check when they join late, and the part that makes the memo writable in one click.</p>
+    </div>
+    <div class="board rv">
+      <div class="bhead"><span>Where we stand</span><span class="live"><i></i>updating</span></div>
+      <div class="grp positions">
+        <h4><em></em>Positions</h4>
+        <ul>
+          <li><b>You</b> &mdash; ship on the 15th, offline in February</li>
+          <li><b>Kabir</b> &mdash; hold two weeks, the sync code is half-built</li>
+          <li><b>Mira</b> &mdash; offline is what the waitlist signed up for</li>
+          <li><b>Tara</b> &mdash; the 15th is fine, offline needs a conflict screen first</li>
+        </ul>
+      </div>
+      <div class="grp agreed">
+        <h4><em></em>Agreed</h4>
+        <ul>
+          <li>Something ships on the 15th</li>
+          <li>One of the two gets cut from the 15th build</li>
+        </ul>
+      </div>
+      <div class="grp clash">
+        <h4><em></em>Real disagreement</h4>
+        <ul><li>Whether offline can ship at all without a conflict-resolution screen</li></ul>
+      </div>
+      <div class="grp open">
+        <h4><em></em>Unanswered</h4>
+        <ul>
+          <li>Who finishes the sync code if Kabir is on the launch build?</li>
+          <li>What do we tell the waitlist that signed up after the offline demo?</li>
+        </ul>
+      </div>
+      <p class="sample">Sample room &middot; not live data</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* runs on your own Claude */
+  .yours{padding:clamp(3rem,8vh,6rem) 0 clamp(4rem,11vh,8rem)}
+  .yours h2{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.04;max-width:15ch;margin:1.3rem 0 2.8rem}
+  .facts{display:grid;gap:1.6rem}
+  @media (min-width:760px){.facts{grid-template-columns:1fr 1fr;gap:2.2rem 3rem}}
+  .fact{border-top:1px solid var(--line);padding-top:1.1rem}
+  .fact h3{font-family:var(--body);font-weight:400;font-size:15.5px;margin:0 0 .45rem;letter-spacing:0}
+  .fact p{margin:0;color:var(--muted);font-size:14px}
+  .fact .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.17em;text-transform:uppercase;
+    color:var(--ember);display:block;margin-bottom:.9rem}
+</style>
+<section class="yours wrap" id="yours">
+  <div class="col rv">
+    <p class="eyebrow">Accounts and cost</p>
+    <h2>It runs on your own Claude.</h2>
+  </div>
+  <div class="facts rv">
+    <div class="fact"><span class="k">Your account</span>
+      <h3>Your question, your tokens</h3>
+      <p>Every <code style="font-family:var(--mono);color:var(--signal)">@claude</code> runs on the account of the person who typed it. Nobody is funding the room, and nobody is rate-limited by someone else's curiosity.</p></div>
+    <div class="fact"><span class="k">Context</span>
+      <h3>The transcript is never sent whole</h3>
+      <p>Each question goes out with the current read of the room, not the full history. A room that has run for three hours costs about what a fresh one does.</p></div>
+    <div class="fact"><span class="k">Private note</span>
+      <h3>A note only Claude sees</h3>
+      <p>A standing note that rides along with your questions only. Not the room owner, not the other seven people. Just the model you are paying for.</p></div>
+    <div class="fact"><span class="k">Housekeeping</span>
+      <h3>Keeping the panel current is near-free</h3>
+      <p>Re-sorting positions and open questions runs on the quick model regardless of what you pick for your own asks.</p></div>
+  </div>
+</section>
+
+<style>
+  /* the memo: the one light object in the room */
+  .memo{padding:clamp(3rem,8vh,6rem) 0 clamp(4.5rem,12vh,9rem)}
+  .memo .grid{display:grid;gap:2.5rem;align-items:center}
+  @media (min-width:900px){.memo .grid{grid-template-columns:1fr .95fr;gap:4.5rem}}
+  .memo h2{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.04;margin:1.3rem 0 1.2rem;max-width:13ch}
+  .memo .say p{margin:0 0 1rem;color:var(--muted);max-width:34em}
+  .sheet{background:var(--paper);color:var(--paper-ink);padding:2.2rem 2rem 2.4rem;
+    box-shadow:0 50px 90px -40px rgba(0,0,0,.9);transform:rotate(-.5deg);
+    transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+  .sheet:hover{transform:rotate(0deg) translateY(-4px)}
+  .sheet .sh{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;
+    border-bottom:1px solid rgba(26,26,24,.22);padding-bottom:.7rem;margin-bottom:1.3rem}
+  .sheet .sh b{font-family:var(--mono);font-size:10.5px;letter-spacing:.17em;text-transform:uppercase;font-weight:400}
+  .sheet .sh span{font-family:var(--mono);font-size:10.5px;color:#6b6a63}
+  .sheet h3{font-family:var(--display);font-size:1.45rem;line-height:1.15;margin:0 0 1.1rem}
+  .sheet dl{margin:0;display:grid;gap:1rem}
+  .sheet dt{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#7a7870;margin-bottom:.28rem}
+  .sheet dd{margin:0;font-size:14px;line-height:1.55;color:#2b2a26}
+  .sheet .sig{margin-top:1.6rem;border-top:1px solid rgba(26,26,24,.18);padding-top:.8rem;
+    font-family:var(--mono);font-size:10.5px;color:#6b6a63;letter-spacing:.04em}
+</style>
+<section class="memo wrap">
+  <div class="grid">
+    <div class="say rv">
+      <p class="eyebrow">The output</p>
+      <h2>A decision, in one page.</h2>
+      <p>The memo is written from the panel, not from the transcript. It says what the room settled, names the disagreement it did not settle, and leaves the open questions open instead of quietly resolving them.</p>
+      <p>Written for the person who was not there and has to act on it tomorrow morning.</p>
+    </div>
+    <div class="sheet rv">
+      <div class="sh"><b>Decision memo</b><span>Room 4 &middot; 21 Dec</span></div>
+      <h3>The 15th ships without offline. Offline moves to February.</h3>
+      <dl>
+        <dt>Decided</dt>
+        <dd>The launch goes out on the 15th without offline mode. Offline moves to the February build with a conflict-resolution screen attached.</dd>
+        <dt>Not decided</dt>
+        <dd>Whether offline can ever ship without a conflict screen. Tara says no, Mira says the waitlist signed up for offline. The room did not close this.</dd>
+        <dt>Open</dt>
+        <dd>Who finishes the sync code while Kabir is on the launch build. What the waitlist is told.</dd>
+        <dt>Next</dt>
+        <dd>Mira writes to the waitlist by Tuesday.</dd>
+      </dl>
+      <p class="sig">Written from the room's panel &middot; 4 people &middot; 38 messages &middot; sample</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* closing */
+  .end{padding:clamp(4rem,12vh,9rem) 0 clamp(3rem,7vh,5rem);text-align:center}
+  .end h2{font-size:clamp(2.3rem,6vw,4.2rem);line-height:1;margin:0 auto 1.6rem;max-width:16ch}
+  .end h2 em{font-style:italic;color:var(--ember)}
+  .end p{color:var(--muted);max-width:30em;margin:0 auto 2.2rem}
+  .end .acts{display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap}
+  footer{border-top:1px solid var(--line);margin-top:clamp(3rem,8vh,6rem)}
+  footer .wrap{display:flex;flex-wrap:wrap;gap:.6rem 1.6rem;align-items:center;padding:1.4rem 0;
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--dim)}
+  footer .wrap a{color:var(--muted);text-decoration:none}
+  footer .wrap a:hover{color:var(--ember)}
+  footer .sep{margin-left:auto}
+</style>
+<section class="end wrap">
+  <div class="rv">
+    <h2>Eight people, one <em>conversation</em>.</h2>
+    <p>The demo room is loaded with a real-shaped argument in progress. Type into it, ask Claude, watch the panel move, then write the memo.</p>
+    <div class="acts">
+      <button class="btn" data-enter>Open the demo room<span class="dot"></span></button>
+      <a class="btn ghost" href="https://quoram.netlify.app">The working build</a>
+    </div>
+  </div>
+</section>
+<footer>
+  <div class="wrap">
+    <span>QUORAM &mdash; PROTOTYPE</span>
+    <span>Built by Aanchal</span>
+    <a class="sep" href="https://quoram.netlify.app">quoram.netlify.app</a>
+  </div>
+</footer>
+
+</main>
+
+<style>
+  /* ── the room ─────────────────────────────────────────────── */
+  #room{position:fixed;inset:0;z-index:60;background:rgba(7,10,17,.965);backdrop-filter:blur(12px);display:none;
+    grid-template-rows:auto 1fr;opacity:0;transition:opacity .5s ease}
+  #room.on{display:grid}
+  #room.shown{opacity:1}
+  body.in-room{overflow:hidden}
+  .rbar{display:flex;align-items:center;gap:.9rem;padding:.6rem clamp(.8rem,2.5vw,1.4rem);
+    border-bottom:1px solid var(--line);background:rgba(10,13,22,.92);min-height:58px;flex-wrap:wrap}
+  .rbar .mark{font-size:11.5px;letter-spacing:.3em}
+  .badge{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;
+    border:1px solid var(--ember);color:var(--ember);border-radius:999px;padding:.2rem .5rem}
+  .rbar .rtitle{display:flex;align-items:center;gap:.5rem;min-width:0}
+  .rbar .rtitle h2{font-family:var(--body);font-weight:400;font-size:14.5px;letter-spacing:0;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch}
+  .linkish{background:none;border:0;cursor:pointer;font-family:var(--mono);font-size:10px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--dim);padding:.2rem .3rem}
+  .linkish:hover{color:var(--ember)}
+  .who{display:flex;align-items:center;margin-left:auto;gap:.9rem}
+  .faces{display:flex}
+  .faces .av{margin-left:-7px;border:2px solid #070a11}
+  .faces .av:first-child{margin-left:0}
+  .av{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-family:var(--mono);font-size:11px;letter-spacing:.02em;color:#0b0d13;background:var(--c,#8b94a8)}
+  .av.ring{background:transparent;border:1px solid var(--ember);color:var(--ember);box-shadow:0 0 18px -4px var(--ember)}
+  select.pick{background:var(--veil);color:var(--text);border:1px solid var(--line-2);border-radius:999px;
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;padding:.4rem .6rem;cursor:pointer}
+  .rbody{display:grid;min-height:0;grid-template-columns:1fr}
+  @media (min-width:980px){.rbody{grid-template-columns:1fr 352px}}
+  .stream{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+  .log{flex:1;overflow-y:auto;padding:1.6rem clamp(.9rem,3vw,2rem) 1rem;display:flex;flex-direction:column;gap:1.35rem;
+    scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  .qline{text-align:center;font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--dim);padding:.2rem 0 .6rem}
+  .msg{display:grid;grid-template-columns:28px 1fr;gap:.85rem;max-width:72ch;animation:pop .5s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .msg header{display:flex;align-items:baseline;gap:.55rem;margin-bottom:.3rem;flex-wrap:wrap}
+  .msg header b{font-weight:500;font-size:13.5px}
+  .msg header .tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+  .msg header time{font-family:var(--mono);font-size:10px;color:var(--dim);margin-left:auto}
+  .msg p{margin:0;font-size:14.5px;line-height:1.6;color:#d6d9e1}
+  .msg p+p{margin-top:.6rem}
+  .msg .at{color:var(--signal);font-family:var(--mono);font-size:.9em}
+  .msg.claude .body{border-left:1px solid var(--ember);padding-left:1rem;margin-left:-.1rem}
+  .msg.claude p{color:#e4e2dc}
+  .msg.claude .lead{font-family:var(--display);font-size:1.12rem;line-height:1.35;color:var(--text);margin-bottom:.6rem}
+  .msg.claude ul{margin:.6rem 0 0;padding-left:1.1rem;display:grid;gap:.4rem}
+  .msg.claude li{font-size:14px;line-height:1.55;color:#cdd1da}
+  .msg.claude li b{font-weight:500;color:var(--text)}
+  .typing{display:grid;grid-template-columns:28px 1fr;gap:.85rem;align-items:center}
+  .typing .dots{display:flex;gap:4px}
+  .typing .dots i{width:5px;height:5px;border-radius:50%;background:var(--ember);display:block;animation:blink 1.2s infinite}
+  .typing .dots i:nth-child(2){animation-delay:.18s}.typing .dots i:nth-child(3){animation-delay:.36s}
+  @keyframes blink{0%,60%,100%{opacity:.22}30%{opacity:1}}
+  .typing span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-left:.5rem}
+  .composer{border-top:1px solid var(--line);padding:.9rem clamp(.9rem,3vw,2rem) 1.1rem;background:rgba(10,13,22,.6)}
+  .cbox{border:1px solid var(--line-2);background:var(--veil);border-radius:12px;padding:.7rem .8rem;
+    transition:border-color .25s,box-shadow .25s}
+  .cbox:focus-within{border-color:var(--ember);box-shadow:0 0 0 3px var(--ember-soft)}
+  .cbox textarea{width:100%;border:0;background:transparent;resize:none;color:var(--text);font-family:var(--body);
+    font-size:14.5px;line-height:1.55;outline:none;min-height:2.6em;max-height:9em;font-weight:300}
+  .cbox textarea::placeholder{color:var(--dim)}
+  .crow{display:flex;align-items:center;gap:.8rem;margin-top:.55rem;flex-wrap:wrap}
+  .crow .hint{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--dim)}
+  .crow .spacer{margin-left:auto}
+  .chip{background:transparent;border:1px solid var(--line-2);color:var(--muted);cursor:pointer;border-radius:999px;
+    font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:.33rem .62rem}
+  .chip:hover{color:var(--text);border-color:var(--text)}
+  .chip.hot{border-color:var(--ember);color:var(--ember)}
+  .send{background:var(--ember);color:#170903;border:0;border-radius:999px;cursor:pointer;font-family:var(--body);
+    font-size:13.5px;padding:.46rem 1.05rem}
+  .send:disabled{opacity:.32;cursor:default}
+  .note{margin-top:.6rem;display:none}
+  .note.on{display:block}
+  .note input{width:100%;background:var(--ink);border:1px dashed var(--line-2);border-radius:8px;color:var(--text);
+    font-family:var(--body);font-weight:300;font-size:13.5px;padding:.55rem .7rem;outline:none}
+  .note input:focus{border-color:var(--signal)}
+  .note small{display:block;margin-top:.35rem;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--dim)}
+  .side{display:flex;flex-direction:column;min-height:0;overflow-y:auto;background:rgba(8,11,18,.6);
+    scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  .side .q{padding:1.1rem 1.1rem .9rem;border-bottom:1px solid var(--line)}
+  .side .q p{margin:.4rem 0 0;font-size:13.5px;color:#cfd3dd;line-height:1.5}
+  .side .grp li{animation:pop .4s cubic-bezier(.2,.7,.2,1) both}
+  .side .foot{padding:1.1rem;display:grid;gap:.6rem}
+  .side .foot .btn{justify-content:center}
+  .side .foot .cost{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--dim);line-height:1.6}
+  @media (max-width:979px){
+    .stream{border-right:0}
+    .side{border-top:1px solid var(--line);max-height:46vh}
+    .rbody{grid-template-rows:1fr auto}
+    #room.panel-hidden .side{display:none}
+  }
+  /* memo modal */
+  .modal{position:fixed;inset:0;z-index:80;display:none;place-items:center;padding:1.2rem;
+    background:rgba(3,5,9,.78);backdrop-filter:blur(6px)}
+  .modal.on{display:grid}
+  .modal .sheet{position:relative;max-width:620px;width:100%;max-height:86vh;overflow-y:auto;transform:none;animation:pop .45s both}
+  .modal .close{position:absolute;top:1rem;right:1.1rem}
+</style>
+
+<div id="room" aria-hidden="true">
+  <div class="rbar">
+    <span class="mark"><b>QUOR</b><i>A</i><b>M</b></span>
+    <span class="badge">Demo</span>
+    <div class="rtitle">
+      <h2 id="roomTitle">Ship on the 15th without offline mode, or hold two weeks?</h2>
+      <button class="linkish" id="renameBtn">Rename</button>
+    </div>
+    <div class="who">
+      <div class="faces" title="In the room">
+        <span class="av" style="--c:#e0845a">Y</span>
+        <span class="av" style="--c:#7fb8cf">K</span>
+        <span class="av" style="--c:#c9a961">M</span>
+        <span class="av" style="--c:#86b596">T</span>
+      </div>
+      <select class="pick" id="modelPick" aria-label="Model for your own questions">
+        <option value="Quick">QUICK</option>
+        <option value="Balanced" selected>BALANCED</option>
+        <option value="Deep">DEEP</option>
+      </select>
+      <button class="linkish" id="leaveBtn">Leave room</button>
+    </div>
+  </div>
+
+  <div class="rbody">
+    <div class="stream">
+      <div class="log" id="log">
+        <p class="qline">Room opened 19:02 &middot; 4 people &middot; simulated</p>
+      </div>
+      <div class="composer">
+        <div class="cbox">
+          <textarea id="input" rows="1" placeholder="Message the room. Start with @claude to ask Claude."></textarea>
+          <div class="crow">
+            <button class="chip" id="atBtn">@claude</button>
+            <button class="chip" id="noteBtn">Private note</button>
+            <span class="spacer"></span>
+            <span class="hint">Enter sends &middot; Shift+Enter for a new line</span>
+            <button class="send" id="sendBtn" disabled>Send</button>
+          </div>
+          <div class="note" id="noteWrap">
+            <input id="noteInput" placeholder="A note that rides along with your questions only" value="I care more about hitting January than shipping everything.">
+            <small>Sent with your questions. Not visible to the room, not to its owner.</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="q">
+        <p class="eyebrow">What this room is deciding</p>
+        <p id="qEcho">Ship on the 15th without offline mode, or hold two weeks?</p>
+      </div>
+      <div class="grp positions"><h4><em></em>Positions</h4><ul id="gPos"></ul></div>
+      <div class="grp agreed"><h4><em></em>Agreed</h4><ul id="gAgr"></ul></div>
+      <div class="grp clash"><h4><em></em>Real disagreement</h4><ul id="gDis"></ul></div>
+      <div class="grp open"><h4><em></em>Unanswered</h4><ul id="gOpen"></ul></div>
+      <div class="foot">
+        <button class="btn" id="memoBtn">Write the decision memo</button>
+        <p class="cost">Context sent with your next question: the panel above, not the transcript. Housekeeping runs on Quick.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="modal" id="memoModal" role="dialog" aria-modal="true" aria-label="Decision memo">
+  <div class="sheet" id="memoSheet"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ── the field ─────────────────────────────────────────────────────────────
+   Two hands of light reaching across a gap: the room on one side, Claude on
+   the other. Scrolling dissolves them and the same particles reform as the
+   room's converging core.                                                   */
+(function(){
+  const canvas = document.getElementById('field');
+  if(!window.THREE || !canvas) return;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const small = innerWidth < 760;
+
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:false, alpha:true, powerPreference:'low-power'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.4 : 1.75));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, .1, 260);
+  camera.position.set(0, 0, 14);
+  const world = new THREE.Group(); scene.add(world);
+
+  function disc(){
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), g = x.createRadialGradient(32,32,0,32,32,32);
+    g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.3,'rgba(255,255,255,.6)');
+    g.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0,0,64,64);
+    const t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
+  }
+  const sprite = disc();
+
+  /* ── a hand, drawn once as a silhouette and then sampled for points ── */
+  const HW = 480, HH = 268, MIDY = 151, S = .0168;
+  function handPixels(){
+    const c = document.createElement('canvas'); c.width = HW; c.height = HH;
+    const x = c.getContext('2d'); x.fillStyle = '#fff';
+    const tube = (pts, w0, w1) => {
+      const segs = []; let total = 0;
+      for(let i=1;i<pts.length;i++){ const d = Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]); segs.push(d); total += d; }
+      let run = 0;
+      for(let i=1;i<pts.length;i++){
+        const [ax,ay] = pts[i-1], [bx,by] = pts[i], d = segs[i-1], steps = Math.max(2, Math.ceil(d/2));
+        for(let s=0;s<=steps;s++){
+          const t = s/steps, k = (run + d*t)/total;
+          x.beginPath(); x.arc(ax+(bx-ax)*t, ay+(by-ay)*t, (w0+(w1-w0)*k)/2, 0, 6.2832); x.fill();
+        }
+        run += d;
+      }
+    };
+    tube([[-40,172],[70,165],[168,152]], 76, 58);   /* forearm into wrist */
+    tube([[168,152],[234,143]], 56, 50);            /* palm */
+    tube([[238,126],[322,110],[404,99],[452,95]], 22, 9);  /* index, the reach */
+    tube([[240,139],[320,129],[388,123]], 21, 9);
+    tube([[240,151],[312,147],[370,145]], 20, 9);
+    tube([[238,162],[300,163],[346,165]], 17, 8);
+    tube([[226,169],[270,190],[302,208]], 25, 10);  /* thumb */
+    return x.getImageData(0,0,HW,HH).data;
+  }
+
+  const PER = small ? 2600 : 5600;
+  const data = handPixels();
+  const cand = [];
+  for(let py=0; py<HH; py+=2) for(let px=0; px<HW; px+=2)
+    if(data[(py*HW+px)*4+3] > 120) cand.push(px, py);
+
+  const N = PER*2;
+  const aHand = new Float32Array(N*3), aOrbit = new Float32Array(N*3),
+        aColor = new Float32Array(N*3), aSeed = new Float32Array(N), aFade = new Float32Array(N);
+  const BLUE = new THREE.Color('#8ed2ff'), GOLD = new THREE.Color('#ffb24d'), WHITE = new THREE.Color('#ffffff');
+  const LEFT = {x:-.76, y:.52}, RIGHT = {x:.76, y:-.98};
+  let tipL = null, tipR = null;
+
+  for(let i=0;i<N;i++){
+    const hand = i < PER ? 0 : 1;
+    const j = ((Math.random()*cand.length/2)|0)*2;
+    const px = cand[j], py = cand[j+1];
+    /* the arm end frays into grain, the fingertip stays solid */
+    const solid = Math.min(1, Math.max(0, (px + 20) / (HW*.46)));
+    const fray = Math.pow(1 - solid, 2.3);
+    const lx = (px - HW)*S + (Math.random()-.5)*fray*1.9;
+    const ly = -(py - MIDY)*S + (Math.random()-.5)*fray*1.2;
+    const lz = (Math.random()-.5)*(.42 + fray*1.2);
+    const off = hand ? RIGHT : LEFT;
+    const wx = (hand ? -lx : lx) + (hand ? off.x : off.x);
+    aHand[i*3] = wx; aHand[i*3+1] = ly + off.y; aHand[i*3+2] = lz;
+    if(!hand && (!tipL || wx > tipL[0])) tipL = [wx, ly+off.y, 0];
+    if(hand && (!tipR || wx < tipR[0])) tipR = [wx, ly+off.y, 0];
+
+    const tipness = Math.pow(Math.min(1, Math.max(0, (px - HW*.55)/(HW*.45))), 1.5);
+    const c = (hand ? GOLD : BLUE).clone().lerp(WHITE, .3 + tipness*.62);
+    aColor[i*3] = c.r; aColor[i*3+1] = c.g; aColor[i*3+2] = c.b;
+    aSeed[i] = Math.random();
+    aFade[i] = (.5 + solid*.85) * (.72 + tipness*.85);
+
+    /* where this particle goes once the hands let go */
+    const r = 3.2 + Math.pow(Math.random(),.7)*4.8, a = Math.random()*6.2832, hgt = (Math.random()-.5)*4.2;
+    aOrbit[i*3] = Math.cos(a)*r; aOrbit[i*3+1] = hgt*(1-r/11); aOrbit[i*3+2] = Math.sin(a)*r;
+  }
+  tipL = tipL || [-1.2,1.9,0]; tipR = tipR || [1.2,.1,0];
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N*3),3));
+  geo.setAttribute('aHand',  new THREE.BufferAttribute(aHand,3));
+  geo.setAttribute('aOrbit', new THREE.BufferAttribute(aOrbit,3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(aColor,3));
+  geo.setAttribute('aSeed',  new THREE.BufferAttribute(aSeed,1));
+  geo.setAttribute('aFade',  new THREE.BufferAttribute(aFade,1));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40);
+
+  const handMat = new THREE.ShaderMaterial({
+    uniforms:{uTime:{value:0}, uMorph:{value:0}, uConv:{value:0}, uPulse:{value:0},
+              uMap:{value:sprite}, uPx:{value:renderer.getPixelRatio()}},
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:`
+      attribute vec3 aHand; attribute vec3 aOrbit; attribute vec3 aColor;
+      attribute float aSeed; attribute float aFade;
+      uniform float uTime, uMorph, uConv, uPulse, uPx;
+      varying vec3 vC; varying float vA;
+      void main(){
+        float m = smoothstep(0., 1., uMorph);
+        float swirl = sin(uMorph*3.14159);
+        vec3 p = mix(aHand, aOrbit, m);
+        float t = uTime*.22 + aSeed*6.283;
+        p += vec3(sin(t), cos(t*.86), sin(t*1.27)) * (.055 + swirl*2.1*aSeed + m*.35);
+        p *= 1. - uConv*.62;
+        vC = mix(aColor, vec3(.98,.74,.52), m*.5);
+        vA = aFade * (.4 + aSeed*.5) * (1. + uPulse*1.1) * (1. - m*.3);
+        vec4 mv = modelViewMatrix * vec4(p,1.);
+        gl_PointSize = (2.1 + aSeed*3.2) * (1. + m*1.6 + uPulse*.4) * uPx * 9.6 / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader:`
+      uniform sampler2D uMap; varying vec3 vC; varying float vA;
+      void main(){ float a = texture2D(uMap, gl_PointCoord).a; if(a < .02) discard;
+        gl_FragColor = vec4(vC, a*vA); }`
+  });
+  world.add(new THREE.Points(geo, handMat));
+
+  /* ── distant stars, their own slow sky ── */
+  const SN = small ? 500 : 1100;
+  const sp = new Float32Array(SN*3), sc = new Float32Array(SN*3), ss = new Float32Array(SN);
+  const sky = [new THREE.Color('#cfe6ff'), new THREE.Color('#ffd9b0'), new THREE.Color('#ffffff')];
+  for(let i=0;i<SN;i++){
+    const r = 34 + Math.random()*58, a = Math.random()*6.2832, b = Math.acos(2*Math.random()-1);
+    sp[i*3] = Math.sin(b)*Math.cos(a)*r; sp[i*3+1] = Math.cos(b)*r*.6; sp[i*3+2] = Math.sin(b)*Math.sin(a)*r - 14;
+    const c = sky[(Math.random()*3)|0]; sc[i*3]=c.r; sc[i*3+1]=c.g; sc[i*3+2]=c.b; ss[i]=Math.random();
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.BufferAttribute(sp,3));
+  sg.setAttribute('aColor', new THREE.BufferAttribute(sc,3));
+  sg.setAttribute('aSeed', new THREE.BufferAttribute(ss,1));
+  const stars = new THREE.Points(sg, new THREE.ShaderMaterial({
+    uniforms:{uTime:{value:0}, uMap:{value:sprite}, uPx:{value:renderer.getPixelRatio()}},
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:`attribute vec3 aColor; attribute float aSeed; uniform float uTime, uPx;
+      varying vec3 vC; varying float vA;
+      void main(){ vC = aColor; vA = .25 + .55*abs(sin(uTime*.35 + aSeed*6.283));
+        vec4 mv = modelViewMatrix * vec4(position,1.);
+        gl_PointSize = (14. + aSeed*42.) * uPx / -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader:`uniform sampler2D uMap; varying vec3 vC; varying float vA;
+      void main(){ float a = texture2D(uMap, gl_PointCoord).a; if(a<.02) discard;
+        gl_FragColor = vec4(vC, a*vA); }`}));
+  scene.add(stars);
+
+  /* ── the gap: light passing between the fingertips ── */
+  const ARCS = 3, SEG = 30;
+  const ag = new THREE.BufferGeometry();
+  const ap = new Float32Array(ARCS*SEG*3), ac = new Float32Array(ARCS*SEG*3);
+  ag.setAttribute('position', new THREE.BufferAttribute(ap,3));
+  ag.setAttribute('color', new THREE.BufferAttribute(ac,3));
+  const arcs = new THREE.Line(ag, new THREE.LineBasicMaterial({
+    vertexColors:true, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false}));
+  world.add(arcs);
+  const flow = [0, .34, .67];
+
+  const spark = new THREE.Points(
+    (()=>{ const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+        (tipL[0]+tipR[0])/2, (tipL[1]+tipR[1])/2, 0, 0,0,0]),3)); return g; })(),
+    new THREE.ShaderMaterial({
+      uniforms:{uPulse:{value:0}, uMorph:{value:0}, uMap:{value:sprite}, uPx:{value:renderer.getPixelRatio()}},
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      vertexShader:`uniform float uPx, uPulse, uMorph; varying float vK;
+        void main(){ vK = position.x == 0. && position.y == 0. ? 1. : 0.;
+          float grow = mix(1., 2.4, uMorph);
+          vec4 mv = modelViewMatrix * vec4(position,1.);
+          gl_PointSize = (160. + uPulse*300.) * grow * uPx / -mv.z;
+          gl_Position = projectionMatrix * mv; }`,
+      fragmentShader:`uniform sampler2D uMap; uniform float uPulse, uMorph; varying float vK;
+        void main(){ float a = texture2D(uMap, gl_PointCoord).a;
+          float k = mix(1.-uMorph, uMorph, vK);
+          gl_FragColor = vec4(1., .78, .55, a*a*k*(.5+uPulse*.55)); }`}));
+  world.add(spark);
+
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(.66, 1),
+    new THREE.MeshBasicMaterial({color:0xe0845a, wireframe:true, transparent:true, opacity:0}));
+  world.add(core);
+
+  /* ── scroll, pointer, room ── */
+  let prog = 0, morph = 0, conv = 0, pulse = 0, mx = 0, my = 0, tx = 0, ty = 0;
+  let paused = false, slow = false, tick = 0;
+  function readScroll(){
+    const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+    prog = Math.min(1, Math.max(0, scrollY/max));
+  }
+  addEventListener('scroll', readScroll, {passive:true});
+  addEventListener('pointermove', e => { tx = e.clientX/innerWidth - .5; ty = e.clientY/innerHeight - .5; }, {passive:true});
+  window.quoramPulse = (a = 1) => { pulse = Math.max(pulse, a); };
+  window.quoramPause = v => { paused = v; };
+  window.quoramSlow  = v => { slow = v; };
+
+  function resize(){
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w/h; camera.updateProjectionMatrix();
+    const wide = w >= 900;
+    camera.position.z = wide ? 14 : 17.5;
+    /* the headline holds the upper left, the hands reach across below it */
+    world.position.set(wide ? .4 : 0, wide ? -3.25 : -2.6, 0);
+  }
+  addEventListener('resize', resize); resize(); readScroll();
+
+  const smooth = (a,b,x) => Math.min(1, Math.max(0, (x-a)/(b-a)));
+  const origin = new THREE.Vector3();
+
+  function frame(t){
+    const time = t*.001;
+    morph += (smooth(.04,.40,prog) - morph)*.055;
+    conv  += (smooth(.46,1,prog)  - conv)*.05;
+    pulse *= .94;
+    mx += (tx-mx)*.04; my += (ty-my)*.04;
+
+    handMat.uniforms.uTime.value = time;
+    handMat.uniforms.uMorph.value = morph;
+    handMat.uniforms.uConv.value = conv;
+    handMat.uniforms.uPulse.value = pulse;
+    stars.material.uniforms.uTime.value = time;
+    spark.material.uniforms.uPulse.value = pulse;
+    spark.material.uniforms.uMorph.value = morph;
+
+    /* arcs fade out as the hands let go */
+    const open = 1 - morph;
+    for(let i=0;i<ARCS;i++){
+      flow[i] = (flow[i] + .0042 + pulse*.016) % 1;
+      const lift = (i-1)*.42;
+      for(let s=0;s<SEG;s++){
+        const k = s/(SEG-1), idx = (i*SEG+s)*3;
+        const bow = Math.sin(k*Math.PI);
+        ap[idx]   = tipL[0] + (tipR[0]-tipL[0])*k;
+        ap[idx+1] = tipL[1] + (tipR[1]-tipL[1])*k + bow*lift;
+        ap[idx+2] = bow*lift*.8;
+        let d = Math.abs(((k - flow[i]) + 1) % 1); d = Math.min(d, 1-d);
+        const g = Math.pow(Math.max(0, 1 - d*6), 2.2) * (.7 + pulse);
+        const base = .05;
+        const warm = k;
+        ac[idx]   = (base+g) * (0.55 + warm*.45);
+        ac[idx+1] = (base+g) * (0.72 - warm*.12);
+        ac[idx+2] = (base+g) * (1.0 - warm*.62);
+        ac[idx]*=open; ac[idx+1]*=open; ac[idx+2]*=open;
+      }
+      if(i < ARCS-1){ const j = ((i+1)*SEG)*3;
+        ap[j]=ap[j-3]; ap[j+1]=ap[j-2]; ap[j+2]=ap[j-1]; ac[j]=0; ac[j+1]=0; ac[j+2]=0; }
+    }
+    ag.attributes.position.needsUpdate = true;
+    ag.attributes.color.needsUpdate = true;
+
+    core.rotation.y = time*.14; core.rotation.x = time*.09;
+    core.material.opacity = morph*(.3 + pulse*.35);
+    core.scale.setScalar(.8 + conv*.5 + pulse*.4);
+
+    world.rotation.y = -mx*.26 + prog*.5;
+    world.rotation.x = my*.16 + prog*.1;
+    stars.rotation.y = -mx*.06 + time*.004;
+    stars.rotation.x = my*.04;
+    camera.lookAt(origin);
+    renderer.render(scene, camera);
+  }
+
+  if(reduced){ morph = 0; conv = 0; frame(0); }
+  else{
+    const loop = t => { tick++; if(!paused && !(slow && tick%2)) frame(t); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+    document.addEventListener('visibilitychange', () => { paused = document.hidden; });
+  }
+})();
+
+/* ── reveal on scroll, from a visible resting state ─────────────────────── */
+(function(){
+  const items = [...document.querySelectorAll('.rv')];
+  if(!items.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if(e.isIntersecting){ e.target.classList.remove('rv-pre'); e.target.classList.add('in'); io.unobserve(e.target); }
+  }), {rootMargin:'-8% 0px -12% 0px'});
+  items.forEach(el => { if(el.getBoundingClientRect().top > innerHeight*.92){ el.classList.add('rv-pre'); io.observe(el); } });
+})();
+</script>
+
+<script>
+/* ── the room ───────────────────────────────────────────────────────────── */
+(function(){
+  const $ = id => document.getElementById(id);
+  const room = $('room'), log = $('log'), input = $('input'), sendBtn = $('sendBtn');
+
+  const PEOPLE = {
+    you:   {name:'You',   tag:'host', c:'#e0845a', l:'Y'},
+    kabir: {name:'Kabir', tag:'',     c:'#7fb8cf', l:'K'},
+    mira:  {name:'Mira',  tag:'',     c:'#c9a961', l:'M'},
+    tara:  {name:'Tara',  tag:'',     c:'#86b596', l:'T'}
+  };
+  const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const mark = s => esc(s).replace(/@claude/gi, '<span class="at">@claude</span>');
+
+  /* ── state ── */
+  let MSGS = [
+    {who:'you', time:'19:02', html:'<p>Framing it so we stop looping. We ship on the 15th without offline mode, or we hold two weeks and ship with it. Both are not happening.</p>'},
+    {who:'kabir', time:'19:05', html:'<p>Hold. The sync code is half-built and I am the only one who has touched it, and I am also the one finishing the launch build.</p>'},
+    {who:'mira', time:'19:07', html:'<p>Everyone on the waitlist signed up after the offline demo. It is the thing they repeat back to me. Dropping it makes the next round of outreach harder.</p>'},
+    {who:'you', time:'19:08', html:'<p><span class="at">@claude</span> what actually breaks if we ship on the 15th without offline and add it in February?</p>'},
+    {who:'claude', time:'19:08', meta:"ran on your Claude · Balanced · 1.2k context",
+     html:'<p class="lead">Shipping without offline holds. Shipping offline on its own does not.</p>'
+        + '<ul><li><b>What holds.</b> The launch build is self-contained. Nothing in it reads the sync layer, so pulling offline out costs you nothing you have already built.</li>'
+        + '<li><b>What breaks.</b> Offline in February arrives to people who already formed habits online. The line changes from "works anywhere" to "now works anywhere". Weaker, not useless.</li>'
+        + '<li><b>What nobody has said.</b> Whether the waitlist was given a date. If it was, this is a credibility question, not a roadmap one.</li></ul>'
+        + '<p>The disagreement in this room is not the 15th against February. It is whether offline can ship at all without a conflict-resolution screen. Tara has raised it twice and nobody has answered her.</p>'},
+    {who:'tara', time:'19:12', html:'<p>Fine with the 15th. I still do not think offline can ship at all without a conflict-resolution screen, February or not.</p>'}
+  ];
+
+  let STATE = {
+    pos: [
+      {who:'You', text:'ship on the 15th, offline in February'},
+      {who:'Kabir', text:'hold two weeks, the sync code is half-built'},
+      {who:'Mira', text:'offline is what the waitlist signed up for'},
+      {who:'Tara', text:'the 15th is fine, offline needs a conflict screen first'}
+    ],
+    agr: ['Something ships on the 15th', 'One of the two gets cut from the 15th build'],
+    dis: ['Whether offline can ship at all without a conflict-resolution screen'],
+    opn: ['Who finishes the sync code if Kabir is on the launch build?', 'What do we tell the waitlist that signed up after the offline demo?']
+  };
+  let clock = 19*60 + 13, followUps = 0, titleText = $('roomTitle').textContent.trim();
+
+  const stamp = () => { clock += 1 + Math.floor(Math.random()*3);
+    return String(Math.floor(clock/60)%24).padStart(2,'0') + ':' + String(clock%60).padStart(2,'0'); };
+
+  /* ── drawing ── */
+  function node(m){
+    const p = m.who === 'claude'
+      ? {name:'Claude', tag:'', c:'#e0845a', l:''}
+      : PEOPLE[m.who] || {name:m.who, tag:'', c:'#8b94a8', l:'?'};
+    const el = document.createElement('article');
+    el.className = 'msg' + (m.who === 'claude' ? ' claude' : '');
+    el.innerHTML =
+      (m.who === 'claude' ? '<span class="av ring">&#9671;</span>' : `<span class="av" style="--c:${p.c}">${p.l}</span>`) +
+      `<div class="body"><header><b>${p.name}</b>` +
+      (m.meta ? `<span class="tag">${esc(m.meta)}</span>` : (p.tag ? `<span class="tag">${esc(p.tag)}</span>` : '')) +
+      `<time>${m.time}</time></header>${m.html}</div>`;
+    return el;
+  }
+  function drawAll(){
+    [...log.querySelectorAll('.msg')].forEach(n => n.remove());
+    MSGS.forEach(m => log.appendChild(node(m)));
+    log.scrollTop = log.scrollHeight;
+  }
+  function push(m, quiet){
+    MSGS.push(m); log.appendChild(node(m));
+    if(!quiet) log.scrollTop = log.scrollHeight;
+  }
+  function li(html){ const e = document.createElement('li'); e.innerHTML = html; return e; }
+  function panel(){
+    const P = $('gPos'), A = $('gAgr'), D = $('gDis'), O = $('gOpen');
+    P.innerHTML = ''; A.innerHTML = ''; D.innerHTML = ''; O.innerHTML = '';
+    STATE.pos.forEach(p => P.appendChild(li(`<b>${esc(p.who)}</b> &mdash; ${esc(p.text)}`)));
+    const fill = (ul, arr, empty) => arr.length
+      ? arr.forEach(t => ul.appendChild(li(esc(t))))
+      : ul.appendChild(Object.assign(document.createElement('li'), {className:'nil', textContent:empty}));
+    fill(A, STATE.agr, 'Nothing settled yet.');
+    fill(D, STATE.dis, 'No clash on the table.');
+    fill(O, STATE.opn, 'Nothing open.');
+  }
+  function typing(name, colour){
+    const t = document.createElement('div');
+    t.className = 'typing'; t.id = 'typing';
+    t.innerHTML = `<span class="av ${colour ? '' : 'ring'}" ${colour ? `style="--c:${colour}"` : ''}>${colour ? name[0] : '&#9671;'}</span>` +
+      `<div><span class="dots"><i></i><i></i><i></i></span><span>${esc(name)} is writing</span></div>`;
+    log.appendChild(t); log.scrollTop = log.scrollHeight;
+  }
+  const untype = () => { const t = $('typing'); if(t) t.remove(); };
+
+  /* ── what Claude says back ── */
+  const list = a => '<ul>' + a.map(x => `<li>${x}</li>`).join('') + '</ul>';
+  function answer(qRaw){
+    const q = qRaw.toLowerCase();
+    const has = (...w) => w.some(x => q.includes(x));
+
+    if(has('conflict','resolution','screen','tara'))
+      return {lead:'Tara is describing a floor, not a preference.',
+        html:list([
+          '<b>Her claim.</b> Offline means two copies of the same data drift apart. Without a screen that shows the user which version won, the first lost edit becomes a support ticket nobody can answer.',
+          '<b>What it costs.</b> A conflict screen is small next to the sync engine itself. It is one view, not a system.',
+          '<b>What it does not settle.</b> How often conflicts actually happen at your size. Nobody in this room has measured it.'
+        ]) + '<p>If the screen is a floor, February is not a delay. It is the first date offline could have shipped at all.</p>',
+        open:'How often do real conflicts happen at current usage?'};
+
+    if(has('cost','token','price','cheap','expensive','spend','budget'))
+      return {lead:'Cost is not what is blocking this room.',
+        html:list([
+          '<b>Build cost.</b> The sync engine is the expensive item and it is already half-paid for. Cutting offline does not recover that.',
+          '<b>Delay cost.</b> Two weeks of nothing shipping, plus whatever Mira has to walk back with the waitlist.',
+          '<b>Carrying cost.</b> Half-built sync sitting in a branch until February, going stale against every other change.'
+        ]) + '<p>The cheapest version is offline in February with the conflict screen in the same build, so that branch merges once.</p>'};
+
+    if(has('15th','fifteenth','february','date','timeline','hold','deadline','ship','when','slip'))
+      return {lead:'The 15th is holding. What moves is scope, not the date.',
+        html:list([
+          '<b>Settled.</b> Something ships on the 15th. Nobody in the room has argued against that.',
+          '<b>Open.</b> Whether offline comes back in February with a conflict screen attached, or comes back bare.',
+          '<b>Risk.</b> Kabir is the single point of failure on both. Moving offline to February does not fix that, it moves when it bites.'
+        ])};
+
+    if(has('sync','code','capacity','kabir','who builds','bandwidth','resource'))
+      return {lead:'The capacity problem is the one with no answer in this room.',
+        html:'<p>Kabir has said he is the only person who has touched the sync code, and he is also finishing the launch build. Nobody has disputed either half, and nobody has offered a way round it.</p>'
+          + list([
+            '<b>Option.</b> Launch on the 15th, sync untouched until the 16th. Honest, and slow.',
+            '<b>Option.</b> Someone else learns the sync code now, at a cost to the launch build.',
+            '<b>Option.</b> Ship read-only offline first. No writes means no conflicts, and no conflict screen needed.'
+          ]) + '<p>The third one is the only version where the date and the offline promise both survive.</p>',
+        open:'Does read-only offline count as offline to the waitlist?'};
+
+    if(has('waitlist','signup','sign up','outreach','mira','promise','told','users','customers'))
+      return {lead:'This turns on whether a date was given, and the room has not said.',
+        html:list([
+          '<b>If no date was given.</b> Offline in February is a feature update, and Mira keeps describing it as coming.',
+          '<b>If a date was given.</b> It is a credibility problem, and it needs a note from Mira before the 15th, not after.'
+        ]) + '<p>Mira is the only person who can answer that, and it changes what the room should decide.</p>',
+        open:'Was the waitlist given a date, or only the feature?'};
+
+    if(has('where','stand','summar','recap','status','catch me up','what have'))
+      return {lead:'Where the room is, as of now.',
+        html:list([
+          `<b>Agreed.</b> ${STATE.agr.length ? STATE.agr.join('. ') + '.' : 'Nothing yet.'}`,
+          `<b>Still clashing.</b> ${STATE.dis.length ? STATE.dis.join('. ') + '.' : 'Nothing on the table.'}`,
+          `<b>Unanswered.</b> ${STATE.opn.length ? STATE.opn.join(' ') : 'Nothing open.'}`
+        ]) + '<p>Four positions on the board. The only one nobody has engaged with is Tara&#39;s.</p>'};
+
+    if(has('decide','should we','what do you think','recommend','your view','which','advice'))
+      return {lead:'If the room wants a call, this is the one the evidence supports.',
+        html:'<p>Ship on the 15th without offline. Bring offline back in February with the conflict screen in the same build. Have Mira write to the waitlist this week, before the launch, not after.</p>'
+          + list([
+            '<b>Why.</b> It keeps the date nobody is arguing about, and it answers the only objection nobody has answered.',
+            '<b>What it costs.</b> Two months of online-only habits, and Mira doing an awkward round of messages.',
+            '<b>What would change it.</b> If the waitlist was given a date, the order flips and the note goes first.'
+          ])};
+
+    return {lead:'Taking that against where the room already is.',
+      html:'<p>' + esc(qRaw.replace(/^@claude\s*/i,'').trim() || 'No question attached.') + '</p>'
+        + list([
+          `<b>It sits with.</b> ${STATE.agr[0] || 'nothing settled yet'}.`,
+          `<b>It does not touch.</b> ${STATE.dis[0] || 'the open clash'}, which is still the thing holding the decision.`,
+          '<b>To move it.</b> Someone has to answer Tara on the conflict screen, or say plainly that it is not a launch requirement.'
+        ]),
+      open: null};
+  }
+
+  /* ── the others reacting ── */
+  const SCRIPT = [
+    {who:'kabir', text:'That is fair, but someone still has to finish the sync code. It is not going to be me and the launch build in the same two weeks.',
+     after(){ if(!STATE.opn.includes('Does anyone else learn the sync code, and at what cost to the launch?'))
+       STATE.opn.push('Does anyone else learn the sync code, and at what cost to the launch?'); }},
+    {who:'mira', text:'I can hold the waitlist off if we give them a date we will actually hit. I do not want to pick a second one.',
+     after(){ STATE.agr.push('Mira writes to the waitlist before the 15th'); }},
+    {who:'tara', text:'Put the conflict screen in the same build as offline and I will stop objecting. That is the whole of my case.',
+     after(){ STATE.dis = STATE.dis.filter(d => !d.includes('conflict'));
+       STATE.agr.push('Offline does not go out without a conflict screen in the same build'); }}
+  ];
+
+  /* ── sending ── */
+  function autosize(){ input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 144) + 'px'; }
+  input.addEventListener('input', () => { autosize(); sendBtn.disabled = !input.value.trim(); });
+  input.addEventListener('keydown', e => {
+    if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+  });
+  sendBtn.addEventListener('click', send);
+  $('atBtn').addEventListener('click', () => {
+    if(!/^@claude/i.test(input.value)) input.value = '@claude ' + input.value.trimStart();
+    input.focus(); autosize(); sendBtn.disabled = !input.value.trim();
+  });
+  $('noteBtn').addEventListener('click', e => {
+    const w = $('noteWrap'); w.classList.toggle('on'); e.currentTarget.classList.toggle('hot', w.classList.contains('on'));
+    if(w.classList.contains('on')) $('noteInput').focus();
+  });
+
+  function send(){
+    const text = input.value.trim(); if(!text) return;
+    input.value = ''; autosize(); sendBtn.disabled = true;
+    const asking = /^@claude/i.test(text);
+    push({who:'you', time:stamp(), html:`<p>${mark(text)}</p>`});
+
+    if(!asking){
+      const clause = text.replace(/\s+/g,' ').replace(/[.?!]+$/,'');
+      const mine = STATE.pos.find(p => p.who === 'You');
+      const short = clause.length > 74 ? clause.slice(0,74).replace(/\s\S*$/,'') + '…' : clause;
+      if(mine) mine.text = short.charAt(0).toLowerCase() + short.slice(1); else STATE.pos.unshift({who:'You', text:short});
+      panel();
+      if(followUps < SCRIPT.length){
+        const s = SCRIPT[followUps++];
+        const p = PEOPLE[s.who];
+        setTimeout(() => {
+          typing(p.name, p.c);
+          setTimeout(() => { untype(); push({who:s.who, time:stamp(), html:`<p>${esc(s.text)}</p>`}); s.after(); panel(); }, 1500);
+        }, 900);
+      }
+      return;
+    }
+
+    const model = $('modelPick').value;
+    const noted = $('noteWrap').classList.contains('on') && $('noteInput').value.trim();
+    setTimeout(() => {
+      typing('Claude');
+      if(window.quoramPulse) window.quoramPulse(1);
+      setTimeout(() => {
+        untype();
+        const a = answer(text);
+        push({who:'claude', time:stamp(),
+          meta:`ran on your Claude · ${model}${noted ? ' · with your note' : ''}`,
+          html:`<p class="lead">${a.lead}</p>${a.html}`});
+        if(a.open && !STATE.opn.includes(a.open)) STATE.opn.push(a.open);
+        panel();
+        if(window.quoramPulse) window.quoramPulse(1.3);
+      }, 1700);
+    }, 450);
+  }
+
+  /* ── memo ── */
+  const modal = $('memoModal');
+  $('memoBtn').addEventListener('click', () => {
+    const decided = STATE.agr.length ? STATE.agr.map(a => a.replace(/\.$/,'')).join('. ') + '.' : 'Nothing was settled in this room.';
+    const nope = STATE.dis.length ? STATE.dis.map(d => d.replace(/^Whether /,'Whether ')).join('. ') + '. The room did not close this.' : 'No open clash. Every position on the board was answered.';
+    const open = STATE.opn.length ? STATE.opn.join(' ') : 'Nothing left open.';
+    $('memoSheet').innerHTML =
+      `<button class="linkish close" id="memoClose">Close</button>` +
+      `<div class="sh"><b>Decision memo</b><span>${MSGS.length} messages &middot; 4 people</span></div>` +
+      `<h3>${esc(titleText)}</h3>` +
+      `<dl><dt>Decided</dt><dd>${esc(decided)}</dd>` +
+      `<dt>Not decided</dt><dd>${esc(nope)}</dd>` +
+      `<dt>Open</dt><dd>${esc(open)}</dd>` +
+      `<dt>Positions</dt><dd>${STATE.pos.map(p => `<b>${esc(p.who)}</b>: ${esc(p.text)}`).join('<br>')}</dd></dl>` +
+      `<p class="sig">Written from the room&#39;s panel, not the transcript &middot; demo output</p>`;
+    modal.classList.add('on');
+    $('memoClose').addEventListener('click', () => modal.classList.remove('on'));
+    $('memoClose').focus();
+  });
+  modal.addEventListener('click', e => { if(e.target === modal) modal.classList.remove('on'); });
+
+  /* ── rename ── */
+  const title = $('roomTitle');
+  $('renameBtn').addEventListener('click', () => {
+    title.contentEditable = 'true'; title.focus();
+    getSelection().selectAllChildren(title);
+  });
+  const commit = () => {
+    title.contentEditable = 'false';
+    titleText = title.textContent.trim() || titleText;
+    title.textContent = titleText; $('qEcho').textContent = titleText;
+  };
+  title.addEventListener('blur', commit);
+  title.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commit(); }
+    if(e.key === 'Escape'){ title.textContent = titleText; commit(); } });
+
+  /* ── open and close ── */
+  function openRoom(){
+    room.classList.add('on'); room.setAttribute('aria-hidden','false');
+    document.body.classList.add('in-room');
+    requestAnimationFrame(() => room.classList.add('shown'));
+    if(window.quoramSlow) window.quoramSlow(true);
+    if(window.quoramPulse) window.quoramPulse(1.4);
+    setTimeout(() => { log.scrollTop = log.scrollHeight; input.focus(); }, 380);
+    if(location.hash !== '#room') history.replaceState(null,'','#room');
+  }
+  function closeRoom(){
+    room.classList.remove('shown'); room.setAttribute('aria-hidden','true');
+    document.body.classList.remove('in-room');
+    if(window.quoramSlow) window.quoramSlow(false);
+    setTimeout(() => room.classList.remove('on'), 420);
+    if(location.hash === '#room') history.replaceState(null,'','#top');
+  }
+  document.querySelectorAll('[data-enter]').forEach(b => b.addEventListener('click', openRoom));
+  $('leaveBtn').addEventListener('click', closeRoom);
+  addEventListener('keydown', e => {
+    if(e.key !== 'Escape') return;
+    if(modal.classList.contains('on')) modal.classList.remove('on');
+    else if(room.classList.contains('on') && document.activeElement !== title) closeRoom();
+  });
+  addEventListener('hashchange', () => {
+    if(location.hash === '#room') openRoom(); else if(room.classList.contains('on')) closeRoom();
+  });
+
+  /* ── keep work across a republish ── */
+  const hot = window.claude && window.claude.hot;
+  const snap = () => ({msgs:MSGS, state:STATE, clock, followUps, titleText,
+    draft:input.value, note:$('noteInput').value, noteOpen:$('noteWrap').classList.contains('on'),
+    model:$('modelPick').value, open:room.classList.contains('on')});
+  if(hot){
+    hot.snapshot(snap);
+    ['input','change'].forEach(ev => document.addEventListener(ev, () => hot.snapshot(snap), true));
+  }
+  function boot(d){
+    d = d || {};
+    if(Array.isArray(d.msgs) && d.msgs.length) MSGS = d.msgs;
+    if(d.state && d.state.pos) STATE = d.state;
+    if(typeof d.clock === 'number') clock = d.clock;
+    if(typeof d.followUps === 'number') followUps = d.followUps;
+    if(d.titleText){ titleText = d.titleText; title.textContent = titleText; }
+    if(d.model) $('modelPick').value = d.model;
+    if(d.note) $('noteInput').value = d.note;
+    if(d.noteOpen){ $('noteWrap').classList.add('on'); $('noteBtn').classList.add('hot'); }
+    if(d.draft){ input.value = d.draft; sendBtn.disabled = !d.draft.trim(); autosize(); }
+    $('qEcho').textContent = titleText;
+    drawAll(); panel();
+    if(d.open || location.hash === '#room') openRoom();
+  }
+  if(hot && hot.ready) hot.ready(boot); else boot({});
+})();
+</script>
+</body>
+</html>
