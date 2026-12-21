@@ -358,7 +358,10 @@
 
 <style>
   /* closing */
-  .end{padding:clamp(4rem,12vh,9rem) 0 clamp(3rem,7vh,5rem);text-align:center}
+  .end{padding:clamp(4rem,12vh,9rem) 0 clamp(5rem,13vh,8.5rem);text-align:center;position:relative}
+  /* the closing block always sits on its own ground, whatever drifts behind it */
+  .end:before{content:"";position:absolute;inset:-4% -12%;z-index:-1;pointer-events:none;
+    background:radial-gradient(58% 68% at 50% 44%,rgba(5,7,12,.86),rgba(5,7,12,0) 74%)}
   .end h2{font-size:clamp(2.3rem,6vw,4.2rem);line-height:1;margin:0 auto 1.6rem;max-width:16ch}
   .end h2 em{font-style:italic;color:var(--ember)}
   .end p{color:var(--muted);max-width:30em;margin:0 auto 2.2rem}
@@ -680,11 +683,11 @@
         vec3 p = mix(aHand, aOrbit, m);
         float t = uTime*.22 + aSeed*6.283;
         p += vec3(sin(t), cos(t*.86), sin(t*1.27)) * (.055 + swirl*2.1*aSeed + m*.35);
-        p *= 1. - uConv*.62;
+        p *= 1. - uConv*.45;
         vC = mix(aColor, vec3(.98,.74,.52), m*.5);
-        vA = aFade * (.4 + aSeed*.5) * (1. + uPulse*1.1) * (1. - m*.3);
+        vA = aFade * (.4 + aSeed*.5) * (1. + uPulse*1.1) * (1. - m*.3) * (1. - uConv*.9);
         vec4 mv = modelViewMatrix * vec4(p,1.);
-        gl_PointSize = (2.1 + aSeed*3.2) * (1. + m*1.6 + uPulse*.4) * uPx * 9.6 / -mv.z;
+        gl_PointSize = (2.1 + aSeed*3.2) * (1. + m*1.6 + uPulse*.4) * (1. - uConv*.38) * uPx * 9.6 / -mv.z;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader:`
@@ -736,7 +739,7 @@
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
         (tipL[0]+tipR[0])/2, (tipL[1]+tipR[1])/2, 0, 0,0,0]),3)); return g; })(),
     new THREE.ShaderMaterial({
-      uniforms:{uPulse:{value:0}, uMorph:{value:0}, uMap:{value:sprite}, uPx:{value:renderer.getPixelRatio()}},
+      uniforms:{uPulse:{value:0}, uMorph:{value:0}, uConv:{value:0}, uMap:{value:sprite}, uPx:{value:renderer.getPixelRatio()}},
       transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
       vertexShader:`uniform float uPx, uPulse, uMorph; varying float vK;
         void main(){ vK = position.x == 0. && position.y == 0. ? 1. : 0.;
@@ -744,9 +747,9 @@
           vec4 mv = modelViewMatrix * vec4(position,1.);
           gl_PointSize = (160. + uPulse*300.) * grow * uPx / -mv.z;
           gl_Position = projectionMatrix * mv; }`,
-      fragmentShader:`uniform sampler2D uMap; uniform float uPulse, uMorph; varying float vK;
+      fragmentShader:`uniform sampler2D uMap; uniform float uPulse, uMorph, uConv; varying float vK;
         void main(){ float a = texture2D(uMap, gl_PointCoord).a;
-          float k = mix(1.-uMorph, uMorph, vK);
+          float k = mix(1.-uMorph, uMorph, vK) * (1. - uConv*.92);
           gl_FragColor = vec4(1., .78, .55, a*a*k*(.5+uPulse*.55)); }`}));
   world.add(spark);
 
@@ -756,7 +759,7 @@
 
   /* ── scroll, pointer, room ── */
   let prog = 0, morph = 0, conv = 0, pulse = 0, mx = 0, my = 0, tx = 0, ty = 0;
-  let paused = false, slow = false, tick = 0;
+  let paused = false, slow = false, tick = 0, baseX = .4, baseY = -3.25;
   function readScroll(){
     const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
     prog = Math.min(1, Math.max(0, scrollY/max));
@@ -774,7 +777,7 @@
     const wide = w >= 900;
     camera.position.z = wide ? 14 : 17.5;
     /* the headline holds the upper left, the hands reach across below it */
-    world.position.set(wide ? .4 : 0, wide ? -3.25 : -2.6, 0);
+    baseX = wide ? .4 : 0; baseY = wide ? -3.25 : -2.6;
   }
   addEventListener('resize', resize); resize(); readScroll();
 
@@ -795,6 +798,7 @@
     stars.material.uniforms.uTime.value = time;
     spark.material.uniforms.uPulse.value = pulse;
     spark.material.uniforms.uMorph.value = morph;
+    spark.material.uniforms.uConv.value = conv;
 
     /* arcs fade out as the hands let go */
     const open = 1 - morph;
@@ -823,9 +827,11 @@
     ag.attributes.color.needsUpdate = true;
 
     core.rotation.y = time*.14; core.rotation.x = time*.09;
-    core.material.opacity = morph*(.3 + pulse*.35);
+    core.material.opacity = morph*(.26 + pulse*.3)*(1 - conv*.72);
     core.scale.setScalar(.8 + conv*.5 + pulse*.4);
 
+    /* sink the cloud out of the closing section instead of stacking on it */
+    world.position.set(baseX, baseY - prog*prog*2.0, 0);
     world.rotation.y = -mx*.26 + prog*.5;
     world.rotation.x = my*.16 + prog*.1;
     stars.rotation.y = -mx*.06 + time*.004;
@@ -850,6 +856,8 @@
     if(e.isIntersecting){ e.target.classList.remove('rv-pre'); e.target.classList.add('in'); io.unobserve(e.target); }
   }), {rootMargin:'-8% 0px -12% 0px'});
   items.forEach(el => { if(el.getBoundingClientRect().top > innerHeight*.92){ el.classList.add('rv-pre'); io.observe(el); } });
+  /* nothing stays hidden if the observer never fires */
+  setTimeout(() => items.forEach(el => el.classList.remove('rv-pre')), 2600);
 })();
 </script>
 
